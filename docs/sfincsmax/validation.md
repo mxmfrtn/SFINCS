@@ -1,10 +1,46 @@
 # Validation record
 
-## M01 baseline
+## M01 results · 10 December 2026
+
+**Standalone CPU execution passed. GPU compilation passed. GPU execution remains unverified on this revision.** All five cases passed on the clean fork build and on three repeat runs. This evidence covers a small synthetic basin only. It does not establish watershed accuracy or portability to other compilers.
+
+The comparison used NVIDIA HPC SDK 26.11, NetCDF-C 4.10.1, bundled NetCDF-Fortran 4.6.1 and Autoconf 2.72. The independent build used a clean Git archive, no MRRpy command or registry and an isolated Python 3.12.3 environment with NumPy 2.5.5 and netCDF4 1.7.5.1.post1. The package lookup for MRRpy returned no module. Both executables linked their expected runtimes without missing libraries. Compiler warnings were also present on the unmodified control.
+
+| CPU diagnostic | Upstream `264e7f7` | Dry fix `0bc9a4f` | Both fixes `a074bb9` |
+|---|---:|---:|---:|
+| Steady infiltration (m³) | 458.413597 | 458.413597 | 458.413597 |
+| Loss during the dry minute (m³) | 1.092253 | 0 | 0 |
+| Signed storage at 960 s (m³) | −1.101368 | 0 | 0 |
+| Initial sealed station rate (mm/h) | 4 | 4 | 0 |
+| Total loss on 48 sealed cells (m³) | 0.006827 | 0.006827 | 0 |
+| Mixed basin loss over 248 sealed cells (m³) | 0.009102 | 0.009102 | 0 |
+| Mixed basin total infiltration (m³) | 16.390019 | 16.115208 | 16.106106 |
+| Disabled cumulative and volume fields | Absent | Absent | Absent |
+
+The dry-only intermediate was tested with a local incremental rebuild. For the final clean build, the steady and disabled cases matched the unmodified CPU control exactly in all compared fields. Under steady rain, 3,932.125980 m³ fell and storage rose by 3,473.736694 m³. The mixed basin received 32.212212 m³ and retained 16.106382 m³. Its absolute residual of 0.000859% was the largest among the four cases with budget output. The soil moisture deficit on sealed cells remained unchanged. No negative storage appeared in these corrected cases.
+
+Median solver-reported simulation times in seconds over three alternating upstream/fork pairs were 0.366/0.360 (steady), 0.011/0.011 (dry), 0.007/0.006 (sealed), 0.146/0.142 (mixed) and 0.360/0.356 (disabled). These short tests cannot establish a speedup.
+
+### Build provenance
+
+The CPU target used `-mp` with `configure --disable-openacc` and one thread. The GPU target used `-acc -gpu=cc86,cuda13.4` at compile and link time with `--disable-openmp`. Both used `-DSIZEOF_PTRDIFF_T=999`, `--disable-shared` and serial make. The [build script](../../tests/sfincsmax/build.sh) records the exact command lines. Digests identify these particular binaries, including local runtime paths.
+
+| Revision with matching solver source | Target | Executable SHA-256 |
+|---|---|---|
+| `9491715c` | CPU | `4489bead69861bed9e67bfa816e34420fb18af749fdc1f1ed6281c305413a5fd` |
+| `9491715c` | GPU | `ce2e436a197234b82e1de72e372fef7eb3bbaf8ea28e6d2bac683243264232e6` |
+| `264e7f7` | CPU | `4f8cd1d726976bf32962fe9bf95c73bcfe08ee46789d58980a7cd9c53af0ff8c` |
+| `264e7f7` | GPU | `cabb54ad2059e1dd20753d0af69c0d52b8a6bfc6ab71ca710baf2ed2747e2b84` |
+| `a074bb9` | CPU | `101e3cce9ce3fb85f2efa00d5047452744de5ed7dda56e6e161a1a43db15b59b` |
+| `a074bb9` | GPU | `000cc1ad0384aa382ff53cc0f78d2e01bfe3c86db26281e74f4ff53a32106dce` |
+
+The final source tree is `5f7de60146a3bd8e56537c2d5881ab31d2c6d1a7`. The original experimental patch SHA-256 values are `55bea75457c1735ec778a9abbcc3320707e88ca296317e4fc803b46d85d44fa6` (D02) and `783cae00681957e8647634d69cf0798e0a475e2fff98284178d61dfa3aa4e57d` (D07). The [decisions](decisions.md) explain which changes were retained. The combined fork source diff from `git diff 264e7f7 a074bb9 -- source/src/sfincs_infiltration.f90` has SHA-256 `07cefee71e14586207b8ea1e2d01d0591dbad0614f53ebfc9fedf5fc28b22979`.
+
+### Historical controls
 
 A 496-cell, 65,536 m² closed basin uses two quadtree levels, 36 refinement transitions and 12 subgrid levels. The initial CPU controls used NVIDIA HPC SDK 26.11 with one OpenMP thread. Both Hautacam and upstream `264e7f7` removed 1.092253 m³ during a dry minute and 0.006827 m³ over 48 impermeable cells during a separate one-minute storm.
 
-The archived Hautacam GPU steady-rain run reported zero cumulative infiltration and zero current and maximum volume. The archived output-only correction recovered the new CPU control within 0.000012 m³ per cell for storage and exactly for cumulative infiltration. Each archived run recorded 36,010 launches. These historical measurements do not validate the current GPU build.
+The archived Hautacam GPU steady-rain run reported zero cumulative infiltration and zero current and maximum volume. The archived output-only correction recovered the new CPU control within 0.000012 m³ per cell for storage and exactly for cumulative infiltration. The archived runs used SDK 25.3 and CUDA 12.8. Each recorded 36,010 launches and a matching live process. The original and output-only runs had identical input hashes to the fresh CPU control. These historical measurements do not validate the current GPU build.
 
 ## Reproduce without MRRpy
 
@@ -54,4 +90,4 @@ Inspect `results.json`, solver logs, linkage, build logs and executable checksum
 
 Integrate depths using each face area in double precision. Check absolute rain minus infiltration minus signed storage change below 0.1% of rain for the initially dry closed basin. Assess physical invariants separately. A dry cell can have negative volume even when the budget closes.
 
-Before evaluating the fork, compare the unmodified CPU controls and archived GPU fields. The largest observed corrected volume discrepancy was 1.15 × 10⁻⁵ m³, stage 4.77 × 10⁻⁷ m and velocity 2.96 × 10⁻⁶ m/s. Fixed absolute comparison limits are 2 × 10⁻⁵ m³ for cell volume, 10⁻⁶ m for stage, 5 × 10⁻⁶ m/s for velocity, 5 × 10⁻⁶ m³/s for discharge, 10⁻⁵ mm/h for point infiltration, 10⁻⁸ m for cumulative depths and 10⁻⁶ for soil deficit. Clocks and masks must match exactly. These limits apply to these fixtures only.
+The tolerances were set from the unmodified CPU controls and archived GPU fields before testing the fork. The largest observed corrected volume discrepancy was 1.14 × 10⁻⁵ m³, stage 4.77 × 10⁻⁷ m and velocity 2.95 × 10⁻⁶ m/s. Fixed absolute comparison limits are 2 × 10⁻⁵ m³ for cell volume, 10⁻⁶ m for stage, 5 × 10⁻⁶ m/s for velocity, 5 × 10⁻⁶ m³/s for discharge, 10⁻⁵ mm/h for point infiltration, 10⁻⁸ m for cumulative depths and 10⁻⁶ for soil deficit. Clocks and masks must match exactly. These limits apply to these fixtures only.

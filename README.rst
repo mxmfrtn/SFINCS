@@ -5,9 +5,11 @@ SFINCSmax is an independent, GPL-3.0 fork of `Deltares SFINCS <https://github.co
 It focuses on reliable GPU execution, numerical correctness and reproducible flood modelling.
 Deltares maintains the original solver. This development branch is independent of official Deltares releases.
 
-The starting point is upstream ``264e7f7``, which already includes the GPU output synchronization fix.
-The first fork regressions target Green–Ampt infiltration during dry periods and on impermeable soil.
-See the `validation record <docs/sfincsmax/validation.md>`__ before using results in a study.
+SFINCSmax corrects Green–Ampt infiltration after rain stops and on zero-conductivity cells.
+Upstream ``264e7f7`` already includes the GPU output synchronization fix.
+Both CPU and GPU targets compile without MRRpy. Five synthetic CPU cases passed.
+GPU runtime verification of this revision is pending. See the
+`validation record <docs/sfincsmax/validation.md>`__ before using results in a study.
 
 Build and run the solver directly without MRRpy. Follow the
 `Linux build instructions <docs/sfincsmax/development.md>`__, then run the resulting
