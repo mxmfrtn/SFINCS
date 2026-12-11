@@ -5,3 +5,53 @@
 A 496-cell, 65,536 m² closed basin uses two quadtree levels, 36 refinement transitions and 12 subgrid levels. The initial CPU controls used NVIDIA HPC SDK 26.11 with one OpenMP thread. Both Hautacam and upstream `264e7f7` removed 1.092253 m³ during a dry minute and 0.006827 m³ over 48 impermeable cells during a separate one-minute storm.
 
 The archived Hautacam GPU steady-rain run reported zero cumulative infiltration and zero current and maximum volume. The archived output-only correction recovered the new CPU control within 0.000012 m³ per cell for storage and exactly for cumulative infiltration. Each archived run recorded 36,010 launches. These historical measurements do not validate the current GPU build.
+
+## Reproduce without MRRpy
+
+Use a clean Python 3.12 environment and run from the repository root. The solver runs directly as a subprocess. No installer, registry or model builder is consulted. Set `SDK` and `TOOLS` as in [Development](development.md). Each invocation needs a new output directory.
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install numpy==2.5.5 netCDF4==1.7.5.1.post1
+python -I -c 'import importlib.util as u; assert u.find_spec("MRRpy") is None'
+unset SFINCS_PATH MRRPY_HOME PYTHONPATH
+export LD_LIBRARY_PATH="$SDK/compilers/lib:$TOOLS/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+for rev in 9491715c 264e7f7 HEAD; do
+    tests/sfincsmax/build.sh "$rev" cpu ".runtime/$rev-cpu"
+done
+runner=tests/sfincsmax/run.py
+for rev in 9491715c 264e7f7; do
+    python -I "$runner" ".runtime/$rev-cpu" ".runtime/run-$rev-cpu" --target cpu --expect upstream
+done
+python -I "$runner" .runtime/HEAD-cpu .runtime/run-HEAD-cpu --target cpu --baseline .runtime/run-264e7f7-cpu
+```
+
+Run this second block only with an available NVIDIA device. Use `--device` to select a different index or UUID. An unsuccessful invocation exits nonzero. A completed reference run with `--expect upstream` or `--expect stale` means the known defects were reproduced.
+
+```sh
+for rev in 9491715c 264e7f7 HEAD; do
+    tests/sfincsmax/build.sh "$rev" gpu ".runtime/$rev-gpu"
+done
+python -I "$runner" .runtime/9491715c-gpu .runtime/run-9491715c-gpu --target gpu --expect stale --cpu-reference .runtime/run-9491715c-cpu
+python -I "$runner" .runtime/264e7f7-gpu .runtime/run-264e7f7-gpu --target gpu --expect upstream --cpu-reference .runtime/run-264e7f7-cpu
+python -I "$runner" .runtime/HEAD-gpu .runtime/run-HEAD-gpu --target gpu --cpu-reference .runtime/run-HEAD-cpu --baseline .runtime/run-264e7f7-gpu
+```
+
+Inspect `results.json`, solver logs, linkage, build logs and executable checksums. The GPU runner requires matching CPU source and input hashes. The historical GPU control uses only steady rain. For the intermediate dry-only correction, use `--expect dry-only`.
+
+## Cases and acceptance criteria
+
+[Input files](../../tests/sfincsmax/inputs) come from synthetic HydroMT-SFINCS 2.0.0 closed-basin experiments. Their SHA-256 values were checked against the original input manifests. Shared geometry and default station files are stored once. The sealed case supplies its own stations. No observed watershed data or output files are required.
+
+| Case | Check |
+|---|---|
+| Steady | One hour of spatially varying rain, increasing signed storage, positive loss, nonzero stage response and valid interval maxima |
+| Dry | From 840 to 960 s, require zero additional loss between 900 and 960 s at every face |
+| Sealed | Under 4 mm/h, require zero initial station rate and zero cumulative loss on all 48 zero-conductivity cells |
+| Mixed | Check 248 sealed cells and 248 permeable cells through a rain pulse and recession |
+| Disabled | Repeat steady forcing with cumulative and volume output disabled and check field absence |
+
+Integrate depths using each face area in double precision. Check absolute rain minus infiltration minus signed storage change below 0.1% of rain for the initially dry closed basin. Assess physical invariants separately. A dry cell can have negative volume even when the budget closes.
+
+Before evaluating the fork, compare the unmodified CPU controls and archived GPU fields. The largest observed corrected volume discrepancy was 1.15 × 10⁻⁵ m³, stage 4.77 × 10⁻⁷ m and velocity 2.96 × 10⁻⁶ m/s. Fixed absolute comparison limits are 2 × 10⁻⁵ m³ for cell volume, 10⁻⁶ m for stage, 5 × 10⁻⁶ m/s for velocity, 5 × 10⁻⁶ m³/s for discharge, 10⁻⁵ mm/h for point infiltration, 10⁻⁸ m for cumulative depths and 10⁻⁶ for soil deficit. Clocks and masks must match exactly. These limits apply to these fixtures only.
