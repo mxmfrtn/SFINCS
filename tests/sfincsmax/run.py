@@ -177,6 +177,8 @@ def inspect(case, dest, expected, reference=None):
             require(np.all(inf[-1, ~sealed] > 0), "No uptake in permeable soil")
             if expected == "fixed":
                 require(not inf[:, sealed].any() and not rate.any(), "Impermeable uptake")
+                require(np.all(m["sigma"][:, sealed] == soil["sigma"][:][sealed]),
+                        "Impermeable cells changed soil deficit")
                 if case == "mixed":
                     np.testing.assert_allclose(inf[:, ~sealed], rain[:, ~sealed], atol=1e-8, rtol=0)
             else:

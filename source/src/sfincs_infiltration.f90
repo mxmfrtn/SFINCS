@@ -1008,7 +1008,14 @@ contains
    !$acc loop independent gang vector
    do nm = 1, np
       !
-      ! If there is precip in this grid cell for this time step?
+      ! Impermeable cells have zero recovery depth and recovery coefficient.
+      !
+      if (ksfield(nm) == 0.0) then
+         !
+         qinfmap(nm) = 0.0
+         cycle
+         !
+      endif
       !
       if (prcp(nm) > 0.0) then
          !
