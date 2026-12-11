@@ -1,0 +1,6 @@
+# SFINCSmax changelog
+
+## Unreleased
+
+- Established an independent development branch based on Deltares SFINCS `264e7f7`. The upstream GPU synchronization correction is included in this baseline.
+- Documented standalone compilation, optional MRRpy integration and the evidence required to verify GPU execution.

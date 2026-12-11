@@ -1,3 +1,32 @@
+SFINCSmax
+==========
+
+SFINCSmax is an independent, GPL-3.0 fork of `Deltares SFINCS <https://github.com/Deltares/SFINCS>`__.
+It focuses on reliable GPU execution, numerical correctness and reproducible flood modelling.
+Deltares maintains the original solver. This development branch is independent of official Deltares releases.
+
+The starting point is upstream ``264e7f7``, which already includes the GPU output synchronization fix.
+The first fork regressions target Green–Ampt infiltration during dry periods and on impermeable soil.
+See the `validation record <docs/sfincsmax/validation.md>`__ before using results in a study.
+
+Build and run the solver directly without MRRpy. Follow the
+`Linux build instructions <docs/sfincsmax/development.md>`__, then run the resulting
+``sfincs`` executable in a directory containing ``sfincs.inp`` and its model inputs.
+See the `GPU guide <docs/sfincsmax/gpu.md>`__, `fork documentation <docs/sfincsmax/index.md>`__
+and `original manual <https://sfincs.readthedocs.io/en/latest/>`__.
+
+**Acknowledgements**
+
+SFINCSmax acknowledges the developers of `MRRpy <https://github.com/SauravBhattarai19/MRRpy>`__ for their work facilitating GPU-enabled SFINCS execution. Their implementation provided a valuable starting point for the GPU investigations, testing and subsequent solver improvements developed within SFINCSmax.
+
+**References**
+
+Bhattarai, S., Pradhan, N. R., and Talchabhadel, R. (2026). MRRpy: A modular Python model for distributed rainfall–runoff, flood routing, and inundation mapping (version 1.1.1) [Computer software]. https://github.com/SauravBhattarai19/MRRpy
+
+See `credits and licence notices <docs/sfincsmax/acknowledgements.md>`__ and the original SFINCS references below.
+
+----
+
 =========================================
 SFINCS: Super-Fast INundation of CoastS 
 =========================================
