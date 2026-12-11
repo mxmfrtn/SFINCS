@@ -168,6 +168,8 @@ def inspect(case, dest, expected, reference=None):
                 require(result["dry_loss_m3"] > 0, "Dry defect did not reproduce")
             else:
                 require(np.all(inf[at:] == inf[at]) and rate[-1] == 0, "Dry loss persisted")
+                if case == "dry":
+                    require(stored.min() >= -1e-8, "Dry forcing created a signed storage deficit")
         if case in ("sealed", "mixed"):
             sealed = soil["ks"][:].data == 0
             require(sealed.sum() == (48 if case == "sealed" else 248), "Wrong soil mask")

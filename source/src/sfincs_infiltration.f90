@@ -1049,12 +1049,11 @@ contains
          rain_T1(nm) = 0.0                           ! recovery time not started
          !
       else
-         ! 
-         ! Not raining here
          !
-         ! Add to recovery time
+         ! Rainfall-limited infiltration stops while soil recovery continues.
          !
-         rain_T1(nm)     = rain_T1(nm) + dt / 3600      
+         qinfmap(nm) = 0.0
+         rain_T1(nm) = rain_T1(nm) + dt / 3600
          !
          ! Compute recovery of S if time is larger than this
          !
@@ -1077,9 +1076,9 @@ contains
    !$omp end parallel
    !$acc end parallel
    !
-   end subroutine
-
-
+   end subroutine compute_infiltration_gai
+   !
+   !
    subroutine compute_infiltration_hor(dt)
    !
    ! Infiltration rate with the modified Horton model
