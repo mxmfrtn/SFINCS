@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build flags adapted from MRRpy 1.1.1, Copyright (c) 2026 Saurav Bhattarai.
-# MIT licence and provenance in docs/sfincsmax/acknowledgements.md.
+# MIT licence and provenance in docs/fork/acknowledgements.md.
 # Build from a Git revision, leaving the checkout and other builds untouched.
 set -euo pipefail
 : "${SDK:?NVIDIA HPC SDK version directory}" "${TOOLS:?NetCDF-C and Autotools prefix}"

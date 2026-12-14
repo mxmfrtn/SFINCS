@@ -23,7 +23,7 @@ Median solver-reported simulation times in seconds over three alternating upstre
 
 ### Build provenance
 
-The CPU target used `-mp` with `configure --disable-openacc` and one thread. The GPU target used `-acc -gpu=cc86,cuda13.4` at compile and link time with `--disable-openmp`. Both used `-DSIZEOF_PTRDIFF_T=999`, `--disable-shared` and serial make. The [build script](../../tests/sfincsmax/build.sh) records the exact command lines. Digests identify these particular binaries, including local runtime paths.
+The CPU target used `-mp` with `configure --disable-openacc` and one thread. The GPU target used `-acc -gpu=cc86,cuda13.4` at compile and link time with `--disable-openmp`. Both used `-DSIZEOF_PTRDIFF_T=999`, `--disable-shared` and serial make. The [build script](../../tests/regression/build.sh) records the exact command lines. Digests identify these particular binaries, including local runtime paths.
 
 | Revision with matching solver source | Target | Executable SHA-256 |
 |---|---|---|
@@ -54,9 +54,9 @@ python -I -c 'import importlib.util as u; assert u.find_spec("MRRpy") is None'
 unset SFINCS_PATH MRRPY_HOME PYTHONPATH
 export LD_LIBRARY_PATH="$SDK/compilers/lib:$TOOLS/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 for rev in 9491715c 264e7f7 HEAD; do
-    tests/sfincsmax/build.sh "$rev" cpu ".runtime/$rev-cpu"
+    tests/regression/build.sh "$rev" cpu ".runtime/$rev-cpu"
 done
-runner=tests/sfincsmax/run.py
+runner=tests/regression/run.py
 for rev in 9491715c 264e7f7; do
     python -I "$runner" ".runtime/$rev-cpu" ".runtime/run-$rev-cpu" --target cpu --expect upstream
 done
@@ -67,7 +67,7 @@ Run this second block only with an available NVIDIA device. Use `--device` to se
 
 ```sh
 for rev in 9491715c 264e7f7 HEAD; do
-    tests/sfincsmax/build.sh "$rev" gpu ".runtime/$rev-gpu"
+    tests/regression/build.sh "$rev" gpu ".runtime/$rev-gpu"
 done
 python -I "$runner" .runtime/9491715c-gpu .runtime/run-9491715c-gpu --target gpu --expect stale --cpu-reference .runtime/run-9491715c-cpu
 python -I "$runner" .runtime/264e7f7-gpu .runtime/run-264e7f7-gpu --target gpu --expect upstream --cpu-reference .runtime/run-264e7f7-cpu
@@ -78,7 +78,7 @@ Inspect `results.json`, solver logs, linkage, build logs and executable checksum
 
 ## Cases and acceptance criteria
 
-[Input files](../../tests/sfincsmax/inputs) come from synthetic HydroMT-SFINCS 2.0.0 closed-basin experiments. Their SHA-256 values were checked against the original input manifests. Shared geometry and default station files are stored once. The sealed case supplies its own stations. No observed watershed data or output files are required.
+[Input files](../../tests/regression/inputs) come from synthetic HydroMT-SFINCS 2.0.0 closed-basin experiments. Their SHA-256 values were checked against the original input manifests. Shared geometry and default station files are stored once. The sealed case supplies its own stations. No observed watershed data or output files are required.
 
 | Case | Check |
 |---|---|

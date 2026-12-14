@@ -1,6 +1,6 @@
 # Acknowledgements and references
 
-Deltares, the SFINCS developers and community created the original solver. Retain the [GPL-3.0 licence](../../LICENSE), source headers and the [original references and third-party notices](../../README.rst). Cite the release actually used and identify the fork revision separately. SnapWave and bundled dependencies retain their own terms. SFINCSmax is independent and claims no endorsement by Deltares or the MRRpy developers.
+Deltares, the SFINCS developers and community created the original solver. Retain the [GPL-3.0 licence](../../LICENSE), source headers and the [original references and third-party notices](../../README.rst). Cite the release actually used and identify the fork revision separately. SnapWave and bundled dependencies retain their own terms. mxmfrtn/SFINCS is independent and claims no endorsement by Deltares or the MRRpy developers.
 
 ## MRRpy
 

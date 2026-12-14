@@ -9,8 +9,8 @@ Use Git, Bash, GNU make, GCC development headers, Autoconf, Automake, Libtool, m
 ```sh
 export SDK=/opt/nvidia/hpc_sdk/Linux_x86_64/26.11
 export TOOLS=/opt/sfincs-tools
-tests/sfincsmax/build.sh HEAD cpu .runtime/dev-cpu
-tests/sfincsmax/build.sh HEAD gpu .runtime/dev-gpu
+tests/regression/build.sh HEAD cpu .runtime/dev-cpu
+tests/regression/build.sh HEAD gpu .runtime/dev-gpu
 solver="$PWD/.runtime/dev-cpu/sfincs"
 (cd /path/to/model && OMP_NUM_THREADS=1 "$solver")
 ```
@@ -19,14 +19,15 @@ Each build extracts the committed source into a new directory. Uncommitted edits
 
 ## Merge upstream changes
 
-Keep `origin` pointing to `mxmfrtn/SFINCSmax` and `upstream` to `Deltares/SFINCS`. Use a sibling worktree for `main` so tracked upstream files cannot overwrite private files during branch switches. From a clean development checkout, create it once with `git worktree add ../SFINCSmax-main main`. Before each merge, back up private instructions outside both trees, inspect upstream changes to locally excluded paths and move conflicting local copies aside.
+Keep `origin` pointing to `mxmfrtn/SFINCS` and `upstream` to `Deltares/SFINCS`. Use a sibling worktree for `main` so tracked upstream files cannot overwrite private files during branch switches. From the development checkout, set `main_worktree` to the absolute path of the sibling worktree. Use `git worktree list` to find an existing checkout. For a new worktree, run `git worktree add "$main_worktree" main` once after setting the path. Before each merge, back up private instructions outside both trees, inspect upstream changes to locally excluded paths and move conflicting local copies aside.
 
 ```sh
+main_worktree=/absolute/path/to/main-worktree
 git remote -v
 git fetch upstream
-git -C ../SFINCSmax-main merge --ff-only upstream/main
-git switch sfincsmax-dev
-git diff --name-status main...sfincsmax-dev
+git -C "$main_worktree" merge --ff-only upstream/main
+git switch dev
+git diff --name-status main...dev
 git merge --no-commit --no-ff main
 ```
 

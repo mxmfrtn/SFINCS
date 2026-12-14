@@ -1,6 +1,6 @@
-# SFINCSmax documentation
+# mxmfrtn/SFINCS documentation
 
-Use `sfincsmax-dev` for fork development. The original [SFINCS manual](https://sfincs.readthedocs.io/en/latest/) describes model inputs, physical processes and outputs. These notes cover work specific to this fork.
+Use `dev` for fork development. The original [SFINCS manual](https://sfincs.readthedocs.io/en/latest/) describes model inputs, physical processes and outputs. These notes cover work specific to this fork.
 
 | Topic | Guide |
 |---|---|
@@ -11,4 +11,4 @@ Use `sfincsmax-dev` for fork development. The original [SFINCS manual](https://s
 | Understand the baseline and numerical choices | [Decisions](decisions.md) |
 | Cite the software and check licence terms | [Acknowledgements](acknowledgements.md) |
 
-[Changelog](../../CHANGELOG.sfincsmax.md) · [Roadmap](../../ROADMAP.md)
+[Changelog](../../CHANGELOG.md) · [Roadmap](../../ROADMAP.md)

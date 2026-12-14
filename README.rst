@@ -1,31 +1,34 @@
-SFINCSmax
-==========
+mxmfrtn/SFINCS
+==============
 
-SFINCSmax is an independent, GPL-3.0 fork of `Deltares SFINCS <https://github.com/Deltares/SFINCS>`__.
-It focuses on reliable GPU execution, numerical correctness and reproducible flood modelling.
-Deltares maintains the original solver. This development branch is independent of official Deltares releases.
+This independent GPL-3.0 fork of `Deltares SFINCS <https://github.com/Deltares/SFINCS>`__
+focuses on GPU flood modelling with culverts. Earlier tests on the Hautacam release
+with NVIDIA HPC SDK 26.11 and CUDA 13.4 passed the
+`circular and rectangular culvert cases <docs/fork/known-limitations.md>`__
+under full-barrel, outlet-control conditions. GPU runtime verification of the
+current fork revision is pending.
 
-SFINCSmax corrects Green–Ampt infiltration after rain stops and on zero-conductivity cells.
+mxmfrtn/SFINCS corrects Green–Ampt infiltration after rain stops and on zero-conductivity cells.
 Upstream ``264e7f7`` already includes the GPU output synchronization fix.
 Both CPU and GPU targets compile without MRRpy. Five synthetic CPU cases passed.
-GPU runtime verification of this revision is pending. See the
-`validation record <docs/sfincsmax/validation.md>`__ before using results in a study.
+See the
+`validation record <docs/fork/validation.md>`__ before using results in a study.
 
 Build and run the solver directly without MRRpy. Follow the
-`Linux build instructions <docs/sfincsmax/development.md>`__, then run the resulting
+`Linux build instructions <docs/fork/development.md>`__, then run the resulting
 ``sfincs`` executable in a directory containing ``sfincs.inp`` and its model inputs.
-See the `GPU guide <docs/sfincsmax/gpu.md>`__, `fork documentation <docs/sfincsmax/index.md>`__
+See the `GPU guide <docs/fork/gpu.md>`__, `fork documentation <docs/fork/index.md>`__
 and `original manual <https://sfincs.readthedocs.io/en/latest/>`__.
 
 **Acknowledgements**
 
-SFINCSmax acknowledges the developers of `MRRpy <https://github.com/SauravBhattarai19/MRRpy>`__ for their work facilitating GPU-enabled SFINCS execution. Their implementation provided a valuable starting point for the GPU investigations, testing and subsequent solver improvements developed within SFINCSmax.
+mxmfrtn/SFINCS acknowledges the developers of `MRRpy <https://github.com/SauravBhattarai19/MRRpy>`__ for their work facilitating GPU-enabled SFINCS execution. Their implementation provided a valuable starting point for the GPU investigations, testing and subsequent solver improvements developed within mxmfrtn/SFINCS.
 
 **References**
 
 Bhattarai, S., Pradhan, N. R., and Talchabhadel, R. (2026). MRRpy: A modular Python model for distributed rainfall–runoff, flood routing, and inundation mapping (version 1.1.1) [Computer software]. https://github.com/SauravBhattarai19/MRRpy
 
-See `credits and licence notices <docs/sfincsmax/acknowledgements.md>`__ and the original SFINCS references below.
+See `credits and licence notices <docs/fork/acknowledgements.md>`__ and the original SFINCS references below.
 
 ----
 
