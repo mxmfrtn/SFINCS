@@ -1,0 +1,7 @@
+[[src_structure]]
+name = "test"
+type = "culvert_simple"
+src_1 = [-249914.0, 250014.0]
+src_2 = [-249894.0, 250014.0]
+flow_coef = 0.345
+direction = "both"

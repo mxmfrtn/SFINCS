@@ -10,10 +10,12 @@ import re
 import shutil
 import subprocess
 import time
+import tomllib
 
 import netCDF4 as nc
 import numpy as np
 
+STRUCTURES = Path(__file__).resolve().parent / "structures"
 INPUTS = Path(__file__).resolve().parent / "inputs"
 # Map start, end, interval and maximum-output interval in seconds. History is 60 s.
 CASES = {"steady": (0, 3600, 300, 3600), "dry": (840, 960, 60, 60),
@@ -81,10 +83,14 @@ def execute(exe, dest, gpu):
             f"Incomplete run in {dest}")
     if not gpu:
         require("Using 1 of " in log, "Expected one OpenMP thread")
+    launches = structure_launches = 0
     with console.open("rb") as stream:
-        launches = sum(b"launch CUDA kernel" in line for line in stream)
+        for line in stream:
+            if b"launch CUDA kernel" in line:
+                launches += 1
+                structure_launches += b"sfincs_src_structures" in line
     require(not gpu or (hits and launches), f"Missing live GPU PID or kernel evidence in {dest}")
-    return dict(wall_s=elapsed, pid=process.pid, gpu_samples=hits, kernels=launches)
+    return dict(wall_s=elapsed, pid=process.pid, gpu_samples=hits, kernels=launches, structure_kernels=structure_launches)
 
 
 def compare(dataset, fields, reference, skip=()):
@@ -186,17 +192,123 @@ def inspect(case, dest, expected, reference=None):
         return result
 
 
+def prepare_structure(case, dest, manifest):
+    dest.mkdir()
+    for name in manifest["inputs"]:
+        folder = case if name == "connection.toml" else "common"
+        shutil.copyfile(STRUCTURES / folder / name, dest / name)
+    hashes = {p.name: digest(p) for p in dest.iterdir()}
+    require(hashes == manifest["inputs"], f"{case}: historical inputs differ")
+    return hashes
+
+
+def structure_series(dest, connection):
+    with nc.Dataset(dest / "sfincs_his.nc") as history, nc.Dataset(dest / "sfincs_map.nc") as maps:
+        for data in (history, maps):
+            np.testing.assert_array_equal(data["time"][:], np.arange(901))
+            np.testing.assert_array_equal(data["status"][:], 0)
+        x = maps["mesh2d_face_x"][:]
+        y = maps["mesh2d_face_y"][:]
+        endpoints = []
+        for xx, yy in (connection["src_1"], connection["src_2"]):
+            matches = np.flatnonzero((x == xx) & (y == yy))
+            require(matches.size == 1, f"Missing or ambiguous connection face at {xx}, {yy}")
+            endpoints.append(matches.item())
+        stages = maps["zs"][:, endpoints]
+        flux = history["drainage_discharge"][:, 0]
+        surface = history["crosssection_discharge"][:]
+        volumes = maps["subgrid_volume"][:]
+        for values in (stages, flux, surface, volumes):
+            require(not np.ma.count_masked(values) and np.isfinite(values).all(),
+                    f"Missing or non-finite structure data in {dest}")
+        require(np.all(surface == 0), "Surface discharge crossed the closed embankment")
+        west = x < x[endpoints].mean()
+        change = volumes[-1].astype(float) - volumes[0].astype(float)
+        storage = np.array([change[west].sum(), change[~west].sum()])
+        return flux.data.astype(float), stages.data.astype(float), storage
+
+
+def discharge_error(q, reference):
+    return float(100 * np.abs(q - reference).sum() / np.abs(reference).sum())
+
+
+def structure_comparison(q, stages, reference, reference_stages):
+    error = discharge_error(q, reference)
+    peak = 100 * max(abs(q.min() / reference.min() - 1), abs(q.max() / reference.max() - 1))
+    stage = np.abs(stages - reference_stages).max()
+    require(error <= 5 and peak <= 1 and stage <= 0.01,
+            f"Structure comparison failed: discharge {error}%, peak {peak}%, stage {stage} m")
+    return dict(discharge_error_pct=error, peak_error_pct=peak, endpoint_error_m=stage)
+
+
+def connection_rating(connection, stages):
+    """Independent discharge for these two full barrels and the simple connection."""
+    head = stages[:, 0] - stages[:, 1]
+    coef = connection.get("flow_coef", 0.6)
+    if connection["type"] == "culvert_simple":
+        return coef * np.sign(head) * np.sqrt(np.abs(head))
+    if connection.get("shape") == "circular":
+        height = connection["diameter"]
+        area = np.pi * height**2 / 4
+        radius = height / 4
+    else:
+        height, width = connection["height"], connection["width"]
+        area = width * height
+        radius = area / (2 * (width + height))
+    gravity = 9.81
+    depth = stages.max(axis=1) - max(connection["invert_1"], connection["invert_2"])
+    require(np.all(depth >= height - 1e-6), "Barrel outside full-flow test regime")
+    friction = connection["length"] * connection.get("mannings_n", 0.013)**2 / radius**(4 / 3)
+    loss = 1 / coef**2 + 2 * gravity * friction
+    outlet = area * np.sqrt(2 * gravity * np.abs(head) / loss)
+    inlet = coef * area * np.sqrt(2 * gravity * (depth - height / 2))
+    require(np.all(outlet <= inlet), "Barrel outside outlet-control test regime")
+    return np.sign(head) * outlet
+
+
+def inspect_structure(case, dest, manifest, cpu_reference):
+    ref_path = STRUCTURES / case / "reference.csv"
+    require(digest(ref_path) == manifest["reference_sha256"], f"{case}: reference changed")
+    ref = np.genfromtxt(ref_path, names=True, delimiter=",")
+    np.testing.assert_array_equal(ref["seconds"], np.arange(901))
+    with (dest / "connection.toml").open("rb") as stream:
+        connection = tomllib.load(stream)["src_structure"][0]
+    q, stages, storage = structure_series(dest, connection)
+    require(q.min() < 0 < q.max(), "Connection flow must reverse")
+    official = structure_comparison(q, stages, ref["simulated_m3s"],
+                                    np.column_stack((ref["west_stage_m"], ref["east_stage_m"])))
+    equation_error = discharge_error(q, connection_rating(connection, stages))
+    forcing = np.loadtxt(dest / "q.dis")
+    supply = np.trapezoid(forcing[:, 1:], forcing[:, 0], axis=0).reshape(2, 4).sum(axis=1)
+    np.testing.assert_array_equal(supply, [1440, 2880])
+    net = np.trapezoid(q, ref["seconds"])
+    residual = 100 * (supply.sum() - storage.sum()) / supply.sum()
+    side_error = 100 * np.abs((supply - storage) * [1, -1] - net).max() / supply.sum()
+    require(equation_error <= 5 and abs(residual) <= 0.1 and side_error <= 1,
+            f"{case}: equation {equation_error}%, balance {residual}%, side {side_error}%")
+    result = dict(official_cpu=official, equation_error_pct=equation_error,
+                  min_q_m3s=q.min(), max_q_m3s=q.max(), net_transfer_m3=net,
+                  storage_gain_m3=storage.sum(), residual_pct=residual, side_error_pct=side_error)
+    if cpu_reference:
+        cpu_q, cpu_stages, _ = structure_series(cpu_reference / case, connection)
+        result["matched_cpu"] = structure_comparison(q, stages, cpu_q, cpu_stages)
+    return result
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("build", type=Path)
     p.add_argument("output", type=Path)
     p.add_argument("--target", choices=("cpu", "gpu"), required=True)
+    p.add_argument("--structures", action="store_true", help="Run three historical connection fixtures")
     p.add_argument("--expect", choices=("fixed", "upstream", "dry-only", "stale"), default="fixed")
     p.add_argument("--cpu-reference", type=Path, help="Matching CPU run directory for GPU checks")
     p.add_argument("--baseline", type=Path, help="Unmodified same-target run for steady controls")
     p.add_argument("--device", default="0", help="NVIDIA index or UUID")
     args = p.parse_args()
     gpu = args.target == "gpu"
+    require(not args.structures or (args.expect == "fixed" and not args.baseline),
+            "--structures uses the fixed-source checks and its own archived references")
     require(gpu == bool(args.cpu_reference), "Supply --cpu-reference only and always for GPU runs")
     require(args.expect != "stale" or gpu, "Stale-output control needs the Hautacam GPU build")
     exe = (args.build / "sfincs").resolve(strict=True)
@@ -224,14 +336,22 @@ def main():
         baseline = json.loads((args.baseline / "results.json").read_text())
         require(baseline["target"] == args.target and baseline["expected"] == "upstream",
                 "Expected an unmodified reference on the same target")
-    for case in (["steady"] if args.expect == "stale" else CASES):
+    cases = ["steady"] if args.expect == "stale" else CASES
+    if args.structures:
+        manifests = json.loads((STRUCTURES / "manifest.json").read_text())
+        cases = ("ST02", "ST03", "ST04")
+    for case in cases:
         dest = args.output / case
-        hashes = prepare(case, dest)
+        hashes = prepare_structure(case, dest, manifests[case]) if args.structures else prepare(case, dest)
         if gpu:
             require(hashes == cpu["cases"][case]["inputs"], "CPU inputs differ")
         result = execute(exe, dest, device)
         result["inputs"] = hashes
-        result.update(inspect(case, dest, args.expect, args.cpu_reference / case if gpu else None))
+        if args.structures:
+            require(not gpu or result["structure_kernels"] > 0, f"{case}: no structure kernel launches")
+            result.update(inspect_structure(case, dest, manifests[case], args.cpu_reference))
+        else:
+            result.update(inspect(case, dest, args.expect, args.cpu_reference / case if gpu else None))
         if args.baseline:
             require(hashes == baseline["cases"][case]["inputs"], "Baseline inputs differ")
             if case in ("steady", "disabled"):

@@ -1,8 +1,63 @@
 # Validation record
 
-## M01 results · 10 December 2026
+## Current CPU and GPU results · 14 December 2026
 
-**Standalone CPU execution passed. GPU compilation passed. GPU execution remains unverified on this revision.** All five cases passed on the clean fork build and on three repeat runs. This evidence covers a small synthetic basin only. It does not establish watershed accuracy or portability to other compilers.
+All eight cases passed on both targets for solver source tree `5f7de60146a3bd8e56537c2d5881ab31d2c6d1a7`, preserved at fork revision `72fdcd814ac3271be6f30f134e1c1a565ba5c920`. Both executables were built from a Git archive using the locked Linux x86-64 dependencies. The standalone test environment used Python 3.12.3, NumPy 2.5.5 and netCDF4 1.7.5.1.post1 with no MRRpy package installed.
+
+| Build detail | Value |
+|---|---|
+| Compilers and libraries | NVIDIA HPC SDK 26.11-0 (`nvc`, `nvfortran`), CUDA 13.4, NetCDF-C 4.10.1, bundled NetCDF-Fortran, Autoconf 2.72 |
+| CPU | `-mp`, `--disable-openacc`, one OpenMP thread. SHA-256 `3287c6d5ddb5b5d33b58cffe340aef61e5de3e3dfcbd44acf943e2e2c345b12c` |
+| GPU | `-acc -gpu=cc86,cuda13.4` during compile and link, `--disable-openmp`. SHA-256 `3cd96928a1b6d108c3307043b7802af6fb963f75c84fe309658b88b16ebb972b` |
+| Both targets | `-DSIZEOF_PTRDIFF_T=999`, `--disable-shared`, serial make. Runtime search paths include the SDK and NetCDF prefix, so checksums identify these particular builds. |
+
+**Green–Ampt and GPU output.** Steady, dry, sealed, mixed and output-disabled cases passed. Under steady rain the GPU reported 458.413597 m³ of infiltration and a 3,473.736705 m³ storage gain. Across the five tests the largest CPU/GPU differences were 1.15 × 10⁻⁵ m³ in current cell volume, 7.63 × 10⁻⁶ m³ in maximum cell volume, and zero for cumulative infiltration. Both targets gave zero additional dry-minute and sealed-cell loss. The maximum absolute water-balance residual was 0.000859% of rainfall. The disabled case omitted the requested output fields. All five GPU runs completed with 1,089–32,409 CUDA launches per case and live samples of the solver PID.
+
+Replaying the unmodified Hautacam GPU control reproduced the stale output: steady rain and a stage response with zero reported infiltration and storage gain. The Deltares `264e7f7` control refreshed those outputs but reproduced the two infiltration failures. The fork passed the same-target steady and disabled comparisons with that upstream control.
+
+**Connections.** Each row compares all 901 signed discharges with the matching fork CPU run, the official Hautacam CPU record, and the independent rating equation evaluated at the current GPU endpoint stages. The two barrels remained full and outlet-controlled. Both directions carried flow, and surface discharge through the embankment stayed zero.
+
+| Case | GPU range (m³/s) | Error vs fork CPU | Error vs Hautacam CPU | Error vs equation | Global residual | Max side error |
+|---|---:|---:|---:|---:|---:|---:|
+| Circular | −0.99376 to +0.79515 | 0.00000228% | 0.03856% | 0.04378% | +0.00000649% | 0.000301% |
+| Rectangular | −2.37207 to +1.63651 | 0.00001667% | 0.04728% | 0.08043% | +0.00000640% | 0.007116% |
+| Simple | −0.26243 to +0.23939 | 0.00000123% | 0.03931% | 0.03483% | +0.00000490% | 0.000345% |
+
+For each case the GPU reported 86,406 kernel launches, including 14,401 from the structure module. The device monitor sampled the matching solver PID 118, 120 and 113 times respectively. GPU/CPU endpoint stages differed by at most 2.39 × 10⁻⁷ m. A separate MRRpy 1.1.1 smoke test registered this GPU executable in a new registry.
+
+A separate checkout containing only the public files reproduced all eight CPU and GPU passes with the documented Python packages in a fresh environment. A clean Ubuntu 24.04 container also built both targets using distribution NetCDF-C 4.9.2 and Autoconf 2.71, then ran all eight cases on CPU. GPU device results above use the locked host build.
+
+## Run the eight cases
+
+Start in the checkout with the CPU and GPU executables produced by the [build instructions](development.md). Use fresh output directories. The Python environment below is for the test runner. SFINCS itself runs directly.
+
+```sh
+python3.12 -m venv .venv
+. .venv/bin/activate
+python -m pip install numpy==2.5.5 netCDF4==1.7.5.1.post1
+export LD_LIBRARY_PATH="$SDK/compilers/lib${TOOLS:+:$TOOLS/lib}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+runner=tests/regression/run.py
+python -I "$runner" .runtime/dev-cpu .runtime/soil-cpu --target cpu
+python -I "$runner" .runtime/dev-gpu .runtime/soil-gpu --target gpu --cpu-reference .runtime/soil-cpu
+python -I "$runner" .runtime/dev-cpu .runtime/connections-cpu --target cpu --structures
+python -I "$runner" .runtime/dev-gpu .runtime/connections-gpu --target gpu --structures --cpu-reference .runtime/connections-cpu
+```
+
+A successful suite writes `results.json` in its output directory with the revision, source tree, binary and input hashes, case metrics and device evidence. Each case directory contains its model inputs, logs and NetCDF outputs. Use `--device` with an NVIDIA index or UUID on multi-GPU hosts. The runner rejects mismatched CPU inputs or source and exits nonzero on failure.
+
+### Culvert fixture provenance and acceptance
+
+The three [connection fixtures](../../tests/regression/structures) use two level pools separated by a closed embankment, a synthetic refined mesh, subgrid storage and prescribed inflows. Six input files are shared. Each case supplies its own native Deltares connection TOML. The [manifest](../../tests/regression/structures/manifest.json) records all seven input hashes per case. These matched the official CPU, clean GPU and patched GPU historical run manifests before inclusion. The cases use generated geometry, with no watershed data, model builder or external downloads at test time.
+
+The CSVs are one-second histories from the single-threaded official `deltares/sfincs-cpu:sfincs-v2.5.0-Hautacam` image, digest `sha256:ad4f57175b317ec51b8fe6bc3af5079f958c206ffe1308fbce5bc7e8abc479f3`. Their clocks, two endpoint stages and signed discharges were checked against the archived NetCDF files. Each CSV also includes equation discharge and storage on each side. Input coordinates and pool geometry are synthetic. The SHA-256 checks retain byte-level provenance across runs.
+
+For each CPU and GPU run, the runner checks the full 0–900 s clocks, status flags, bidirectional flow and zero surface leakage. Discharge error is 100 × Σ|Q − Qref| / Σ|Qref|, limited to 5% against both the official CPU series and the independent equation. For the simple connection the equation is the signed square root of the head difference times its coefficient. For the full barrels it uses the barrel area, hydraulic radius, length, Manning friction and entrance coefficient at the two endpoint stages. Both signed peak errors must be ≤1% and the maximum endpoint-stage difference ≤0.01 m against the CPU reference. GPU runs repeat the discharge, peak and stage comparisons with the matching fork CPU run and require structure kernel launches.
+
+The west and east inflows integrate to 1,440 and 2,880 m³. The global residual compares total inflow with the change in native signed cell volumes. Each side’s budget also includes the integrated signed connection discharge. The limits are 0.1% globally and 1% per side, normalized by total inflow. The tests cover the specified geometry and regimes.
+
+## Earlier CPU controls · 10 December 2026
+
+The 10 December investigation completed CPU runtime checks and GPU compilation. All five cases passed on the clean fork build and on three repeat runs. This evidence covers a small synthetic basin only. It does not establish watershed accuracy or portability to other compilers.
 
 The comparison used NVIDIA HPC SDK 26.11, NetCDF-C 4.10.1, bundled NetCDF-Fortran 4.6.1 and Autoconf 2.72. The independent build used a clean Git archive, no MRRpy command or registry and an isolated Python 3.12.3 environment with NumPy 2.5.5 and netCDF4 1.7.5.1.post1. The package lookup for MRRpy returned no module. Both executables linked their expected runtimes without missing libraries. Compiler warnings were also present on the unmodified control.
 
@@ -34,7 +89,7 @@ The CPU target used `-mp` with `configure --disable-openacc` and one thread. The
 | `a074bb9` | CPU | `101e3cce9ce3fb85f2efa00d5047452744de5ed7dda56e6e161a1a43db15b59b` |
 | `a074bb9` | GPU | `000cc1ad0384aa382ff53cc0f78d2e01bfe3c86db26281e74f4ff53a32106dce` |
 
-The final source tree is `5f7de60146a3bd8e56537c2d5881ab31d2c6d1a7`. The original experimental patch SHA-256 values are `55bea75457c1735ec778a9abbcc3320707e88ca296317e4fc803b46d85d44fa6` (D02) and `783cae00681957e8647634d69cf0798e0a475e2fff98284178d61dfa3aa4e57d` (D07). The [decisions](decisions.md) explain which changes were retained. The combined fork source diff from `git diff 264e7f7 a074bb9 -- source/src/sfincs_infiltration.f90` has SHA-256 `07cefee71e14586207b8ea1e2d01d0591dbad0614f53ebfc9fedf5fc28b22979`.
+The dry-step and combined-fix build records identify the same solver trees as public commits `0bc9a4f` and `a074bb9`, respectively. The final source tree is `5f7de60146a3bd8e56537c2d5881ab31d2c6d1a7`. The original experimental patch SHA-256 values are `55bea75457c1735ec778a9abbcc3320707e88ca296317e4fc803b46d85d44fa6` (D02) and `783cae00681957e8647634d69cf0798e0a475e2fff98284178d61dfa3aa4e57d` (D07). The [decisions](decisions.md) explain which changes were retained. The combined fork source diff from `git diff 264e7f7 a074bb9 -- source/src/sfincs_infiltration.f90` has SHA-256 `07cefee71e14586207b8ea1e2d01d0591dbad0614f53ebfc9fedf5fc28b22979`.
 
 ### Historical controls
 
@@ -60,9 +115,9 @@ For each connection, the discharge comparison used 901 one-second samples from t
 | Rectangular barrel | −2.37311 to +1.63637 | 0.00006843% |
 | Simple bidirectional connection | −0.26253 to +0.23937 | 0.00000208% |
 
-Each connection run on the clean 26.11 build recorded 14,401 structure kernel launches and a live solver process on the GPU. The compiler, CUDA toolkit and runtime libraries changed together. SDK 26.11/CUDA 13.4 is the combination demonstrated on this hardware. Partial-barrel flow, inlet control and GPU execution of the current fork source remain open validation items.
+Each connection run on the clean 26.11 build recorded 14,401 structure kernel launches and a live solver process on the GPU. The compiler, CUDA toolkit and runtime libraries changed together. SDK 26.11/CUDA 13.4 passed these three connection cases. Partial-barrel flow and inlet control remain open validation items.
 
-## Reproduce without MRRpy
+## Optional historical infiltration controls
 
 Use a clean Python 3.12 environment and run from the repository root. The solver runs directly as a subprocess. No installer, registry or model builder is consulted. Set `SDK` and `TOOLS` as in [Development](development.md). Each invocation needs a new output directory.
 
@@ -72,7 +127,7 @@ python3 -m venv .venv
 python -m pip install numpy==2.5.5 netCDF4==1.7.5.1.post1
 python -I -c 'import importlib.util as u; assert u.find_spec("MRRpy") is None'
 unset SFINCS_PATH MRRPY_HOME PYTHONPATH
-export LD_LIBRARY_PATH="$SDK/compilers/lib:$TOOLS/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export LD_LIBRARY_PATH="$SDK/compilers/lib${TOOLS:+:$TOOLS/lib}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 for rev in 9491715c 264e7f7 HEAD; do
     tests/regression/build.sh "$rev" cpu ".runtime/$rev-cpu"
 done

@@ -1,0 +1,11 @@
+[[src_structure]]
+name = "test"
+type = "culvert"
+src_1 = [-249914.0, 250014.0]
+src_2 = [-249894.0, 250014.0]
+width = 1.2
+height = 1.0
+invert_1 = 0.2
+invert_2 = 0.15
+length = 20.0
+flow_coef = 0.6

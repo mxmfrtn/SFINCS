@@ -2,7 +2,7 @@
 
 The `dev` branch adds a standalone Linux build of a selected SFINCS revision for NVIDIA GPUs and a regression runner that checks device execution against CPU output. It also corrects two Green–Ampt losses in Deltares baseline `264e7f7`: continuing infiltration after rain stops and uptake by impermeable cells on the first wet step.
 
-Both targets compiled and the five CPU cases passed. GPU tests of this source are pending. The validation guide includes the earlier Hautacam build comparison that established which tested toolchain ran the circular and rectangular culverts successfully.
+All eight cases passed on CPU and GPU with the solver source at `72fdcd8`. Build the executable, register it with MRRpy if needed, or run the three synthetic hydraulic connections alongside the five infiltration and output cases using the guides below.
 
 The original [SFINCS manual](https://sfincs.readthedocs.io/en/latest/) describes model inputs, physical processes and outputs.
 

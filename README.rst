@@ -5,14 +5,44 @@ This GPL-3.0 fork of `Deltares SFINCS <https://github.com/Deltares/SFINCS>`__
 provides a standalone NVIDIA GPU build, a regression runner that verifies GPU
 execution, and two corrections to rainfall-limited Green–Ampt infiltration.
 
-**Building and running on a GPU.** The Linux build script compiles a selected
-SFINCS revision with NVIDIA OpenACC. Run the resulting ``sfincs`` executable
-directly in a model directory containing ``sfincs.inp``. MRRpy is optional.
-For regression cases, the runner checks GPU runtime linkage, records CUDA kernel
-launches, samples the solver process on the selected device, checks completion,
-and compares numerical output with a matching CPU run.
-See the `build instructions <docs/fork/development.md>`__ and
-`GPU execution guide <docs/fork/gpu.md>`__.
+GPU quick-start (Linux x86-64)
+------------------------------
+
+Use an NVIDIA GPU with a working driver, Git, Bash, GCC/G++, GNU make, Autotools
+and NetCDF-C development files. The tested combination is NVIDIA HPC SDK 26.11
+with CUDA 13.4. Start with a checkout in a path without spaces:
+
+.. code-block:: bash
+
+   git clone --branch dev https://github.com/mxmfrtn/SFINCS.git
+   cd SFINCS
+
+Follow the `dependency installation steps <docs/fork/development.md>`__ to set
+``SDK`` and, for the tested package versions, ``TOOLS``. Then build and run
+an existing model in its own directory:
+
+.. code-block:: bash
+
+   tests/regression/build.sh HEAD gpu .runtime/dev-gpu
+   solver="$PWD/.runtime/dev-gpu/sfincs"
+   export LD_LIBRARY_PATH="$SDK/compilers/lib${TOOLS:+:$TOOLS/lib}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+   (cd /path/to/model && ACC_DEVICE_TYPE=nvidia NVCOMPILER_ACC_NOTIFY=1 "$solver" > console.log 2>&1)
+
+Check for CUDA kernel launches in ``console.log`` and normal completion in
+``sfincs.log``. The `GPU guide <docs/fork/gpu.md>`__ shows how to match the
+running process to the selected device. To test the build without your own
+model, run the `CPU/GPU regression cases <docs/fork/validation.md>`__.
+
+To register the executable with MRRpy 1.1.1, use a shell with MRRpy installed
+and a separate registry. The standalone build and regression tests need no MRRpy.
+
+.. code-block:: bash
+
+   export MRRPY_HOME="$PWD/.runtime/mrrpy-dev"
+   MRRpy install-sfincs --program "$solver"
+
+Fork changes and validation
+---------------------------
 
 **Why the build matters for culverts.** On Deltares v2.5.0 Hautacam, an earlier
 MRRpy-registered NVIDIA HPC SDK 25.3 build crashed on three cases: a circular
@@ -35,10 +65,11 @@ The baseline also includes `Deltares commit 74b1333 <https://github.com/Deltares
 which copies current and maximum cell volumes and cumulative infiltration from
 the GPU before the corresponding output is written.
 
-**Current validation.** The current solver source compiled for CPU and GPU,
-and all five standalone CPU regressions passed. GPU runtime verification of
-this source is pending. The culvert runs above used the earlier Hautacam release.
-See the `fork guides <docs/fork/index.md>`__ and the
+**Current validation.** The solver source at ``72fdcd8`` passed five infiltration and
+output tests and all three connection cases on CPU and GPU. The GPU runs
+recorded kernel launches and the solver PID on the selected device. The
+`validation record <docs/fork/validation.md>`__ includes the discharge and
+water-balance comparisons. See the `fork guides <docs/fork/index.md>`__ and
 `original SFINCS manual <https://sfincs.readthedocs.io/en/latest/>`__.
 
 **Acknowledgements**

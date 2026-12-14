@@ -4,18 +4,52 @@ The initial upstream reference is [264e7f7](https://github.com/Deltares/SFINCS/c
 
 ## Standalone Linux build
 
-Use Git, Bash, GNU make, GCC development headers, Autoconf, Automake, Libtool, m4, pkg-config, NetCDF-C and the NVIDIA HPC SDK. The solver builds its bundled NetCDF-Fortran. Set `SDK` to the version directory containing `compilers/` and `TOOLS` to the prefix containing `bin/nc-config` and `lib/pkgconfig/netcdf.pc`. Use absolute paths without spaces. Run from the repository root.
+The tested platform is x86-64 Linux with an NVIDIA driver and HPC SDK 26.11 (CUDA 13.4). On Ubuntu 24.04 or a compatible distribution, install the host compiler and utilities first. Run the remaining commands from the fork checkout in Bash. Choose installation, checkout and build paths without spaces.
+
+```sh
+sudo apt-get update
+sudo apt-get install build-essential git curl ca-certificates bzip2 tar file python3-venv
+```
+
+Install the Linux x86-64 HPC SDK 26.11 package using [NVIDIA’s SDK installer](https://developer.nvidia.com/hpc-sdk/downloads). Select the CUDA 13.4 package. Set `SDK` to the version directory of your installation. Verify the host driver can see the intended GPU.
 
 ```sh
 export SDK=/opt/nvidia/hpc_sdk/Linux_x86_64/26.11
-export TOOLS=/opt/sfincs-tools
-tests/regression/build.sh HEAD cpu .runtime/dev-cpu
-tests/regression/build.sh HEAD gpu .runtime/dev-gpu
-solver="$PWD/.runtime/dev-cpu/sfincs"
-(cd /path/to/model && OMP_NUM_THREADS=1 "$solver")
+"$SDK/compilers/bin/nvfortran" -V
+"$SDK/compilers/bin/nvc" -V
+nvidia-smi --query-gpu=index,name,driver_version,compute_cap --format=csv
 ```
 
-Each build extracts the committed source into a new directory. Uncommitted edits are excluded. Use a fresh output path each time. For GPU execution and target selection see the [GPU guide](gpu.md). Neither building nor running requires Python or MRRpy. Python is used for [regression checks](validation.md). Other upstream build options are described in the [original build guide](../../source/README.md).
+**Tested dependency versions.** The [Linux x86-64 package lock](../../tests/regression/tools-linux-64.lock) pins NetCDF-C 4.10.1, Autoconf 2.72, Automake, Libtool, m4, pkg-config and their dependencies. Install them into a checkout-local prefix with micromamba. The lock contains explicit conda-forge package URLs and checksums. The solver compiles its bundled NetCDF-Fortran against this NetCDF-C library.
+
+```sh
+mkdir -p .runtime/bootstrap
+curl -fsSL https://micro.mamba.pm/api/micromamba/linux-64/latest -o .runtime/bootstrap/micromamba.tar.bz2
+tar -xjf .runtime/bootstrap/micromamba.tar.bz2 -C .runtime/bootstrap bin/micromamba
+export TOOLS="$PWD/.runtime/tools"
+.runtime/bootstrap/bin/micromamba create -y -r "$PWD/.runtime/mamba" -p "$TOOLS" -f tests/regression/tools-linux-64.lock
+"$TOOLS/bin/nc-config" --version
+```
+
+**Distribution packages.** To use the distribution’s versions instead, leave `TOOLS` unset and install the development packages below. A clean Ubuntu 24.04 container built both targets with distribution NetCDF-C 4.9.2 and Autoconf 2.71, then passed all eight CPU tests. The GPU device tests used the locked prefix on the host. For either route, each solver build records the resolved libraries in `linked.txt`.
+
+```sh
+unset TOOLS
+sudo apt-get install autoconf autoconf-archive automake libtool libtool-bin m4 pkg-config libnetcdf-dev
+nc-config --version
+pkg-config --modversion netcdf
+```
+
+**Select hardware and build.** Compute capability 8.6 corresponds to `cc86`. To build for another card, query that card and select a CUDA toolkit included with your SDK and supported by your driver. On a build host without a GPU, set `GPU_TARGET` explicitly for the execution host. The script defaults to `cc86,cuda13.4`. See the [NVIDIA compiler guide](https://docs.nvidia.com/hpc-sdk/compilers/hpc-compilers-user-guide/index.html).
+
+```sh
+cap=$(nvidia-smi -i 0 --query-gpu=compute_cap --format=csv,noheader)
+export GPU_TARGET="cc${cap/./},cuda13.4"
+tests/regression/build.sh HEAD cpu .runtime/dev-cpu
+tests/regression/build.sh HEAD gpu .runtime/dev-gpu
+```
+
+Each build extracts the named committed revision into a new directory, including the source licence. Keep the SDK and dependency prefix accessible at runtime. Use a fresh output directory for each build. The resulting `sfincs` executable runs in a directory containing `sfincs.inp` and its model files. Python is used only for the [regression runner](validation.md). See the [GPU guide](gpu.md) for direct execution, device verification and optional MRRpy registration.
 
 ## Merge upstream changes
 

@@ -1,0 +1,38 @@
+{
+  "ST02": {
+    "inputs": {
+      "connection.toml": "e28a48af5978f5cac0b1b2aeb64d6d7698d905315470661574194313fa035ac0",
+      "q.dis": "5529ac2a29032a0b9e487e3998cf1b8b683ef24438740f94175f247c8da9e5db",
+      "q.src": "2abe6926245e2384a0bb4d1e949e583bf2b45b1c9995373d540475525b222ba6",
+      "sfincs.crs": "ab6c409283f3f736240034a56419526a72e7bad490735fe6c00f19b08a57e193",
+      "sfincs.inp": "7e7dafdb246397d577114f4528dc70203ff397196e2fc594c8e09f880b38ed7f",
+      "sfincs.nc": "16dd802ccb0e700e8ddfccd96f7e7b844f8aceece23005ddd40506a9a73f590a",
+      "sfincs_subgrid.nc": "1b73b801f7c72a0524b00e14bee1736136563d33fa9a8e84943d5d4ab4043e83"
+    },
+    "reference_sha256": "b21ebbda45cbc0739499a39a3dad7c041ea02bacdedc2071ad567c9d9a1377cd"
+  },
+  "ST03": {
+    "inputs": {
+      "connection.toml": "eabf4aeddf69527ddaf30fa85247fad0ae021b652b87e937c747917f43938561",
+      "q.dis": "5529ac2a29032a0b9e487e3998cf1b8b683ef24438740f94175f247c8da9e5db",
+      "q.src": "2abe6926245e2384a0bb4d1e949e583bf2b45b1c9995373d540475525b222ba6",
+      "sfincs.crs": "ab6c409283f3f736240034a56419526a72e7bad490735fe6c00f19b08a57e193",
+      "sfincs.inp": "7e7dafdb246397d577114f4528dc70203ff397196e2fc594c8e09f880b38ed7f",
+      "sfincs.nc": "16dd802ccb0e700e8ddfccd96f7e7b844f8aceece23005ddd40506a9a73f590a",
+      "sfincs_subgrid.nc": "1b73b801f7c72a0524b00e14bee1736136563d33fa9a8e84943d5d4ab4043e83"
+    },
+    "reference_sha256": "77f60ce170da3eecf8dae29a5deadaec4edd9a23843c64876e9695c1c79d3c4f"
+  },
+  "ST04": {
+    "inputs": {
+      "connection.toml": "094b9fc659bb02ec994034c40b2f91f6434917a7e4bbccd467521a0cf1cd682d",
+      "q.dis": "5529ac2a29032a0b9e487e3998cf1b8b683ef24438740f94175f247c8da9e5db",
+      "q.src": "2abe6926245e2384a0bb4d1e949e583bf2b45b1c9995373d540475525b222ba6",
+      "sfincs.crs": "ab6c409283f3f736240034a56419526a72e7bad490735fe6c00f19b08a57e193",
+      "sfincs.inp": "7e7dafdb246397d577114f4528dc70203ff397196e2fc594c8e09f880b38ed7f",
+      "sfincs.nc": "16dd802ccb0e700e8ddfccd96f7e7b844f8aceece23005ddd40506a9a73f590a",
+      "sfincs_subgrid.nc": "1b73b801f7c72a0524b00e14bee1736136563d33fa9a8e84943d5d4ab4043e83"
+    },
+    "reference_sha256": "cea27d1702cf51d0a8a79f7cc627577fd13d15484e0577150b0da20fb589f32f"
+  }
+}

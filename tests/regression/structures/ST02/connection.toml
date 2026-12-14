@@ -1,0 +1,11 @@
+[[src_structure]]
+name = "test"
+type = "culvert"
+src_1 = [-249914.0, 250014.0]
+src_2 = [-249894.0, 250014.0]
+shape = "circular"
+diameter = 0.8
+invert_1 = 0.1
+invert_2 = 0.05
+length = 15.0
+mannings_n = 0.013
