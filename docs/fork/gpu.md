@@ -1,6 +1,6 @@
 # NVIDIA GPU execution
 
-Use the [standalone build](development.md) with `gpu`. The default target is `cc86,cuda13.4` with NVIDIA HPC SDK 26.11. Override `GPU_TARGET` for another supported architecture and toolkit. The script passes OpenACC flags to compilation and linking, disables OpenMP and builds in serial dependency order. Inspect the recorded commands in `build.log`. A successful cross-compilation establishes build compatibility only.
+The fork’s [build script](../../tests/regression/build.sh) compiles a selected Git revision as a standalone OpenACC executable. Follow the [Linux build instructions](development.md) with target `gpu`. The default target is `cc86,cuda13.4` with NVIDIA HPC SDK 26.11. Override `GPU_TARGET` for another supported architecture and toolkit. The script passes OpenACC flags to compilation and linking, disables OpenMP and builds in serial dependency order. Inspect the recorded commands in `build.log`. A successful cross-compilation establishes build compatibility only.
 
 ## Run directly
 
@@ -15,7 +15,7 @@ ldd "$solver"
 (cd /path/to/model && "$solver" > console.log 2>&1)
 ```
 
-For a verified run use the [regression runner](validation.md). It checks OpenACC linkage, selects an NVIDIA device by UUID, records CUDA kernel launches and samples the same solver PID on that device. It also checks normal exit, solver completion and numerical results. The SDK notification library must be available. A short run can evade process sampling. Treat missing evidence as inconclusive and repeat the GPU test.
+For a verified run, use the fork’s [regression runner](../../tests/regression/run.py) with a CPU reference built from the same source. The [validation guide](validation.md) gives the commands and tolerances for checking both Green–Ampt fixes, including the dry interval and the first wet step on sealed cells. It checks OpenACC linkage, selects an NVIDIA device by UUID, records CUDA kernel launches and samples the same solver PID on that device. It also checks normal exit, solver completion and numerical results. The SDK notification library must be available. A short run can evade process sampling. Treat missing evidence as inconclusive and repeat the GPU test.
 
 ## Optional MRRpy workflow
 

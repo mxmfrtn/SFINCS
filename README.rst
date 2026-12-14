@@ -1,24 +1,45 @@
 mxmfrtn/SFINCS
 ==============
 
-This independent GPL-3.0 fork of `Deltares SFINCS <https://github.com/Deltares/SFINCS>`__
-focuses on GPU flood modelling with culverts. Earlier tests on the Hautacam release
-with NVIDIA HPC SDK 26.11 and CUDA 13.4 passed the
-`circular and rectangular culvert cases <docs/fork/known-limitations.md>`__
-under full-barrel, outlet-control conditions. GPU runtime verification of the
-current fork revision is pending.
+This GPL-3.0 fork of `Deltares SFINCS <https://github.com/Deltares/SFINCS>`__
+provides a standalone NVIDIA GPU build, a regression runner that verifies GPU
+execution, and two corrections to rainfall-limited Green–Ampt infiltration.
 
-mxmfrtn/SFINCS corrects Green–Ampt infiltration after rain stops and on zero-conductivity cells.
-Upstream ``264e7f7`` already includes the GPU output synchronization fix.
-Both CPU and GPU targets compile without MRRpy. Five synthetic CPU cases passed.
-See the
-`validation record <docs/fork/validation.md>`__ before using results in a study.
+**Building and running on a GPU.** The Linux build script compiles a selected
+SFINCS revision with NVIDIA OpenACC. Run the resulting ``sfincs`` executable
+directly in a model directory containing ``sfincs.inp``. MRRpy is optional.
+For regression cases, the runner checks GPU runtime linkage, records CUDA kernel
+launches, samples the solver process on the selected device, checks completion,
+and compares numerical output with a matching CPU run.
+See the `build instructions <docs/fork/development.md>`__ and
+`GPU execution guide <docs/fork/gpu.md>`__.
 
-Build and run the solver directly without MRRpy. Follow the
-`Linux build instructions <docs/fork/development.md>`__, then run the resulting
-``sfincs`` executable in a directory containing ``sfincs.inp`` and its model inputs.
-See the `GPU guide <docs/fork/gpu.md>`__, `fork documentation <docs/fork/index.md>`__
-and `original manual <https://sfincs.readthedocs.io/en/latest/>`__.
+**Why the build matters for culverts.** On Deltares v2.5.0 Hautacam, an earlier
+MRRpy-registered NVIDIA HPC SDK 25.3 build crashed on three cases: a circular
+culvert, a rectangular culvert, and a simple bidirectional connection. A clean
+SDK 26.11/CUDA 13.4 build passed all three with the same model inputs and
+Deltares’ existing structure code. Both barrels ran full under outlet control.
+The `validation record <docs/fork/validation.md>`__ gives the discharge
+comparisons with the official CPU reference.
+
+**Changes to infiltration.** Relative to Deltares baseline ``264e7f7``, the
+fork corrects two cases in the Green–Ampt calculation:
+
+- When rainfall stops, infiltration drops to zero while soil recovery continues.
+  This eliminated 1.092253 m³ of spurious loss during the dry minute in the CPU test.
+- Cells with zero saturated hydraulic conductivity take up no water, including
+  on the first wet step. The initial rate at the sealed observation station fell
+  from 4 to 0 mm/h in the CPU test.
+
+The baseline also includes `Deltares commit 74b1333 <https://github.com/Deltares/SFINCS/commit/74b133394308e8b21ad60ad043ba09098afcd4c3>`__,
+which copies current and maximum cell volumes and cumulative infiltration from
+the GPU before the corresponding output is written.
+
+**Current validation.** The current solver source compiled for CPU and GPU,
+and all five standalone CPU regressions passed. GPU runtime verification of
+this source is pending. The culvert runs above used the earlier Hautacam release.
+See the `fork guides <docs/fork/index.md>`__ and the
+`original SFINCS manual <https://sfincs.readthedocs.io/en/latest/>`__.
 
 **Acknowledgements**
 

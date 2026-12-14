@@ -42,6 +42,26 @@ A 496-cell, 65,536 m² closed basin uses two quadtree levels, 36 refinement tran
 
 The archived Hautacam GPU steady-rain run reported zero cumulative infiltration and zero current and maximum volume. The archived output-only correction recovered the new CPU control within 0.000012 m³ per cell for storage and exactly for cumulative infiltration. The archived runs used SDK 25.3 and CUDA 12.8. Each recorded 36,010 launches and a matching live process. The original and output-only runs had identical input hashes to the fresh CPU control. These historical measurements do not validate the current GPU build.
 
+## GPU culvert tests on Hautacam
+
+The historical comparison used Deltares v2.5.0 Hautacam (`9491715c`). Three synthetic models tested flow through an embankment with a circular barrel, a rectangular barrel, or a simple bidirectional connection. Each model used the same inputs across builds. Both detailed barrels ran full under outlet control at the sampled stages.
+
+| Hautacam GPU build | Observed result |
+|---|---|
+| MRRpy-registered build, NVIDIA HPC SDK 25.3 / CUDA 12.8, with GPU output and Green–Ampt patches | All three connection cases exited with a segmentation fault. A separate clean 25.3 build also crashed on the circular case. |
+| Unmodified release, SDK 26.11 / CUDA 13.4 | All three connection cases passed with the original Deltares structure code. Discharge and stage responded, but the native storage output stayed stale. The water balance was checked independently from stage changes in the two pools. |
+| Separately patched release, SDK 26.11 / CUDA 13.4, with GPU output and Green–Ampt patches | All nine GPU checks passed: the three connections, an open channel, a weir, a thin dam, and three infiltration tests. The native storage output recorded the volume gain. |
+
+For each connection, the discharge comparison used 901 one-second samples from the official Deltares CPU reference. The relative error below is the sum of absolute GPU–CPU discharge differences divided by the sum of absolute CPU discharges, expressed as a percentage. The clean and patched 26.11 builds gave identical discharge histories.
+
+| Connection | GPU discharge range (m³/s) | Relative error against CPU |
+|---|---:|---:|
+| Circular barrel | −0.99371 to +0.79532 | 0.00000272% |
+| Rectangular barrel | −2.37311 to +1.63637 | 0.00006843% |
+| Simple bidirectional connection | −0.26253 to +0.23937 | 0.00000208% |
+
+Each connection run on the clean 26.11 build recorded 14,401 structure kernel launches and a live solver process on the GPU. The compiler, CUDA toolkit and runtime libraries changed together. SDK 26.11/CUDA 13.4 is the combination demonstrated on this hardware. Partial-barrel flow, inlet control and GPU execution of the current fork source remain open validation items.
+
 ## Reproduce without MRRpy
 
 Use a clean Python 3.12 environment and run from the repository root. The solver runs directly as a subprocess. No installer, registry or model builder is consulted. Set `SDK` and `TOOLS` as in [Development](development.md). Each invocation needs a new output directory.
