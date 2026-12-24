@@ -28,10 +28,46 @@ static void *variable(const char *name, const char *type, int count) {
     return ptr;
 }
 
-int main(void) {
+extern int get_sfincs_cell_index(double *, double *, int *);
+extern int get_sfincs_cell_indices(double *, double *, int *, int);
+
+static void lookup(FILE *points) {
+    double x[1024], y[1024];
+    int expected[1024], indices[1024], single;
+    int n = 0;
+    while (n < 1024 && fscanf(points, "%lf%lf%d", &x[n], &y[n], &expected[n]) == 3) {
+        ++n;
+    }
+    assert(n && feof(points));
+    fclose(points);
+    assert(get_sfincs_cell_indices(x, y, indices, n) == 0);
+    for (int i = 0; i < n; ++i) {
+        assert(get_sfincs_cell_index(&x[i], &y[i], &single) == 0);
+        if (single != expected[i] || indices[i] != single) {
+            fprintf(stderr, "(%g, %g) expected %d, scalar %d, bulk %d\n",
+                    x[i], y[i], expected[i], single, indices[i]);
+            assert(0);
+        }
+    }
+    puts("BMI lookup passed");
+}
+
+int main(int argc, char **argv) {
+    if (argc == 2 && !strcmp(argv[1], "--reject")) {
+        assert(initialize() != 0);
+        puts("BMI returned initialization error");
+        return 0;
+    }
     int enabled = 1;
     int shape[6] = {0};
     assert(initialize() == 0);
+    FILE *points = fopen("lookup.txt", "r");
+    if (points) {
+        lookup(points);
+        assert(update_until(8.0) == 0);
+        assert(finalize() == 0);
+        return 0;
+    }
     assert(get_var_shape("zs", shape) == 0 && shape[0] > 0);
     int count = shape[0];
     variable("zs", "double", count);

@@ -54,6 +54,7 @@ program sfincs
       use_dzbext = .false.
       ! 
       ierr = sfincs_initialize()
+      if (ierr /= 0) call exit(ierr)
       ! 
    endif
    !
@@ -65,7 +66,7 @@ program sfincs
       ! 
    endif
    !
-   ! Always finalize, especially in case of error
+   ! Finalize initialized runs, including failures during the time loop
    !
    ierr = sfincs_finalize()
    !

@@ -12,6 +12,12 @@ module sfincs_meteo
    !     Read all meteo input (spiderweb, gridded wind/pressure/rain, time series).
    !     Called from: sfincs_initialize (sfincs_lib)
    !
+   !   check_rain_coverage()
+   !     Check active cells against the rectangular rain samples in sfincs_initialize.
+   !
+   !   meteo_weights(x, y, xs, ys, rows, cols, f)
+   !     Shared bilinear interpolation for the gridded weather routines and coverage check.
+   !
    !   update_spiderweb_data()
    !     Interpolate the spiderweb wind, pressure and rain to the grid at the meteo time.
    !     Called from: update_meteo_fields (sfincs_meteo)
@@ -74,6 +80,8 @@ module sfincs_meteo
    ! ------------ Copyright notice SFINCS ------------
    !
 
+   private :: log_meteo_grid, axis_pair, meteo_weights
+   !
 contains
 
    subroutine read_meteo_data()  
@@ -228,7 +236,8 @@ contains
       !
       am_wind = .true.        
       !  
-      call read_amuv_dimensions(amufile, amuv_nt, amuv_nrows, amuv_ncols, amuv_x_llcorner, amuv_y_llcorner, amuv_dx, amuv_dy, amuv_nquant)
+      call read_amuv_dimensions(amufile, amuv_nt, amuv_nrows, amuv_ncols, amuv_x, amuv_y, amuv_nquant)
+      if (error /= 0) return
       !
       ! Allocate
       !
@@ -250,6 +259,7 @@ contains
       am_wind = .true.
       !
       call read_netcdf_amuv_data()
+      if (error /= 0) return
       !
       allocate(amuv_wu01(amuv_nrows, amuv_ncols))
       allocate(amuv_wv01(amuv_nrows, amuv_ncols))
@@ -264,7 +274,8 @@ contains
       !
       am_prcp = .true.      
       !
-      call read_amuv_dimensions(amprfile,ampr_nt,ampr_nrows,ampr_ncols,ampr_x_llcorner,ampr_y_llcorner,ampr_dx,ampr_dy,ampr_nquant)
+      call read_amuv_dimensions(amprfile, ampr_nt, ampr_nrows, ampr_ncols, ampr_x, ampr_y, ampr_nquant)
+      if (error /= 0) return
       !
       ! Allocate
       !
@@ -283,6 +294,7 @@ contains
       am_prcp = .true.
       !
       call read_netcdf_ampr_data()
+      if (error /= 0) return
       !
       allocate(ampr_pr01(ampr_nrows, ampr_ncols)) ! (has to be allocated somewhere)
       !
@@ -296,7 +308,8 @@ contains
       !
       am_pres = .true.      
       !
-      call read_amuv_dimensions(ampfile, amp_nt, amp_nrows, amp_ncols, amp_x_llcorner, amp_y_llcorner, amp_dx, amp_dy, amp_nquant)
+      call read_amuv_dimensions(ampfile, amp_nt, amp_nrows, amp_ncols, amp_x, amp_y, amp_nquant)
+      if (error /= 0) return
       !
       ! Allocate
       !
@@ -315,10 +328,15 @@ contains
       am_pres = .true.
       !
       call read_netcdf_amp_data()
+      if (error /= 0) return
       !
       allocate(amp_patm01(amp_nrows, amp_ncols)) ! (has to be allocated somewhere)
       !
    endif
+   !
+   if (am_wind) call log_meteo_grid('Wind', amuv_x, amuv_y)
+   if (am_pres) call log_meteo_grid('Pressure', amp_x, amp_y)
+   if (am_prcp) call log_meteo_grid('Rain', ampr_x, ampr_y)
    !
    if (wndfile(1:4) /= 'none') then
       !
@@ -879,6 +897,158 @@ contains
    !
    !
    !
+   subroutine log_meteo_grid(label, xs, ys)
+      !
+      ! Log the first and last sample centres in interpolation order.
+      ! Input: field label and coordinate vectors.
+      ! Called from: read_meteo_data
+      !
+      use sfincs_log
+      !
+      implicit none
+      !
+      character(len=*), intent(in)     :: label
+      real*8, dimension(:), intent(in) :: xs, ys
+      !
+      write(logstr, '(3a,2(g0,1x),a,2(g0,1x))') 'Info    : ', label, ' samples x ', xs(1), xs(size(xs)), 'y ', ys(1), ys(size(ys))
+      call write_log(logstr, 0)
+      !
+   end subroutine log_meteo_grid
+   !
+   !
+   subroutine axis_pair(value, axis, i, weight)
+      !
+      ! Input: model coordinate and validated centres in either direction.
+      ! Output: first index of the enclosing pair (zero outside), weight of the second sample.
+      ! Called from: meteo_weights
+      !
+      implicit none
+      !
+      real*4, intent(in)               :: value
+      real*8, dimension(:), intent(in) :: axis
+      integer, intent(out)             :: i
+      real*4, intent(out)              :: weight
+      integer                          :: n
+      real*8                           :: direction
+      !
+      n = size(axis)
+      i = 0
+      if (value < min(axis(1), axis(n)) .or. value > max(axis(1), axis(n))) return
+      !
+      ! Estimate from the full span, then account for rounding of individual stored samples.
+      !
+      i         = min(n - 1, 1 + floor((value - axis(1))/(axis(n) - axis(1))*(n - 1)))
+      direction = sign(1.0d0, axis(n) - axis(1))
+      do while (i > 1 .and. (value - axis(i))*direction < 0.0d0)
+         !
+         i = i - 1
+         !
+      enddo
+      do while (i < n - 1 .and. (value - axis(i + 1))*direction > 0.0d0)
+         !
+         i = i + 1
+         !
+      enddo
+      weight = real((value - axis(i))/(axis(i + 1) - axis(i)))
+      !
+   end subroutine axis_pair
+   !
+   !
+   logical function meteo_weights(x, y, xs, ys, rows, cols, f)
+      !
+      ! Input: cell centre and sample axes in field order.
+      ! Output: coverage, four sample indices and their bilinear weights.
+      ! Called from: check_rain_coverage, update_amuv_data, update_amp_data, update_ampr_data
+      !
+      implicit none
+      !
+      real*4, intent(in)                 :: x, y
+      real*8, dimension(:), intent(in)   :: xs, ys
+      integer, dimension(4), intent(out) :: rows, cols
+      real*4, dimension(4), intent(out)  :: f
+      integer                            :: i, j
+      real*4                             :: u, v
+      !
+      meteo_weights = .false.
+      call axis_pair(x, xs, i, u)
+      if (i == 0) return
+      call axis_pair(y, ys, j, v)
+      if (j == 0) return
+      !
+      rows          = [j, j, j + 1, j + 1]
+      cols          = [i, i + 1, i + 1, i]
+      f             = [(1.0 - u)*(1.0 - v), u*(1.0 - v), u*v, (1.0 - u)*v]
+      meteo_weights = .true.
+      !
+   end function meteo_weights
+   !
+   !
+   subroutine check_rain_coverage()
+      !
+      ! Report ordinary active cell centres outside the rain samples, including dry cells.
+      ! Set the initialization error unless partial coverage was explicitly allowed.
+      !
+      ! Called from: sfincs_initialize (sfincs_lib)
+      !
+      use sfincs_data, only: np, kcs, z_xz, z_yz, ampr_x, ampr_y, crsgeo, cell_area_m2, cell_area, &
+                             z_flags_iref, allow_partial_rain, error
+      use sfincs_log
+      !
+      implicit none
+      !
+      integer               :: nm, missing
+      integer, dimension(4) :: rows, cols
+      real*4, dimension(4)  :: f
+      real*4                :: xmin, xmax, ymin, ymax
+      real*8                :: area
+      character(len=10)     :: severity
+      !
+      missing = 0
+      area    = 0.0d0
+      xmin    = huge(1.0)
+      ymin    = huge(1.0)
+      xmax    = -huge(1.0)
+      ymax    = -huge(1.0)
+      do nm = 1, np
+         !
+         if (kcs(nm) /= 1) cycle
+         if (meteo_weights(z_xz(nm), z_yz(nm), ampr_x, ampr_y, rows, cols, f)) cycle
+         !
+         missing = missing + 1
+         xmin    = min(xmin, z_xz(nm))
+         xmax    = max(xmax, z_xz(nm))
+         ymin    = min(ymin, z_yz(nm))
+         ymax    = max(ymax, z_yz(nm))
+         if (crsgeo) then
+            !
+            area = area + cell_area_m2(nm)
+            !
+         else
+            !
+            area = area + cell_area(z_flags_iref(nm))
+            !
+         endif
+         !
+      enddo
+      if (missing == 0) return
+      !
+      severity = 'Error   : '
+      if (allow_partial_rain) then
+         !
+         severity = 'Warning : '
+         !
+      else
+         !
+         error = 1
+         !
+      endif
+      write(logstr, '(2a,i0,a,g0,a,2(g0,1x),a,2(g0,1x))') severity, 'No rectangular rain at ', missing, &
+         ' active cells, area ', area, ' m2, x ', xmin, xmax, 'y ', ymin, ymax
+      call write_log(logstr, 1)
+      !
+   end subroutine check_rain_coverage
+   !
+   !
    subroutine update_amuv_data()   
    !
    ! Interpolate the gridded wind (amu/amv) to the grid at the meteo time.
@@ -891,12 +1061,10 @@ contains
    !   
    real*4, dimension(4)             :: f
    !
-   integer itspw, itw0, itw1, ix, iy, itw, irow, icol, nm, n, m, ip, ivm, iwa
+   integer itspw, itw0, itw1, itw, irow, icol, nm, n, m, ip, ivm, iwa
    integer, dimension(4)            :: ind1
    integer, dimension(4)            :: ind2
    !
-   real*4 x, y, yul, xll
-   real*4 di1, dj1
    real*4 wup, wvp, vmag, cd
    real*4 meteo_t
    real*4 twfac
@@ -941,55 +1109,40 @@ contains
       !
       ! Loop through grid points
       !
-      yul = amuv_y_llcorner + (amuv_nrows - 1)*amuv_dy + 0.5*amuv_dy
-      xll = amuv_x_llcorner + 0.5*amuv_dx
-      !
       do nm = 1, np
          !
-         x = z_xz(nm)
-         y = z_yz(nm)      
-         !
-         ! Determine row indices
-         !
-         iy = int((yul - y)/amuv_dy) + 1
-         ind1(1) = iy
-         ind1(2) = iy
-         ind1(3) = iy + 1
-         ind1(4) = iy + 1
-         dj1     = (yul - (iy - 1)*amuv_dy - y) / amuv_dy
-         !
-         ! Determine column indices
-         !
-         ix = int((x - xll)/amuv_dx) + 1
-         ind2(1) = ix
-         ind2(2) = ix + 1
-         ind2(3) = ix + 1
-         ind2(4) = ix
-         di1     = (x - (xll + (ix - 1)*amuv_dx)) / amuv_dx
-         !
-         if (iy<=1 .or. iy>=amuv_nrows .or. ix<=0 .or. ix>=amuv_ncols) then
+         if (.not. meteo_weights(z_xz(nm), z_yz(nm), amuv_x, amuv_y, ind1, ind2, f)) then
             !
-            ! Point outside rectangular amu/amv grid, this should really produce an error ...
+            ! Point outside rectangular amu/amv grid
             !
-            if (itw==1) then
+            if (itw == 1) then
+               !
                tauwu0(nm) = 0.0
                tauwv0(nm) = 0.0
+               if (store_wind) then
+                  !
+                  windu0(nm) = 0.0
+                  windv0(nm) = 0.0
+                  !
+               endif
+               !
             else
+               !
                tauwu1(nm) = 0.0
                tauwv1(nm) = 0.0
+               if (store_wind) then
+                  !
+                  windu1(nm) = 0.0
+                  windv1(nm) = 0.0
+                  !
+               endif
+               !
             endif
             !
             cycle
             !
          endif
          !            
-         ! Weight factors
-         !    
-         f(1) = (1.0 - di1) * (1.0 - dj1)
-         f(2) = (      di1) * (1.0 - dj1)
-         f(3) = (      di1) * (      dj1) 
-         f(4) = (1.0 - di1) * (      dj1)
-         !
          ! Wind
          !
          wup = 0.0
@@ -1073,12 +1226,10 @@ contains
    !   
    real*4, dimension(4)             :: f
    !
-   integer itspw, itw0, itw1, ix, iy, itw, irow, icol, nm, n, m, ip
+   integer itspw, itw0, itw1, itw, irow, icol, nm, n, m, ip
    integer, dimension(4)            :: ind1
    integer, dimension(4)            :: ind2
    !
-   real*4 x, y, yul, xll
-   real*4 di1, dj1
    real*4 pr
    real*4 meteo_t
    real*4 twfac
@@ -1121,33 +1272,9 @@ contains
       !
       ! Loop through grid points
       !
-      yul = amp_y_llcorner + (amp_nrows - 1) * amp_dy + 0.5 * amp_dy
-      xll = amp_x_llcorner + 0.5 * amp_dx
-      !
       do nm = 1, np
          !
-         x = z_xz(nm)
-         y = z_yz(nm)      
-         !
-         ! Determine row indices
-         !
-         iy = int((yul - y) / amp_dy) + 1
-         ind1(1) = iy
-         ind1(2) = iy
-         ind1(3) = iy + 1
-         ind1(4) = iy + 1
-         dj1     = (yul - (iy - 1) * amp_dy - y) / amp_dy
-         !
-         ! Determine column indices
-         !
-         ix = int((x - xll) / amp_dx) + 1
-         ind2(1) = ix
-         ind2(2) = ix + 1
-         ind2(3) = ix + 1
-         ind2(4) = ix
-         di1     = (x - (xll + (ix - 1) * amp_dx)) / amp_dx
-         !
-         if (iy <= 1 .or. iy >= amp_nrows .or. ix <= 0 .or. ix >= amp_ncols) then
+         if (.not. meteo_weights(z_xz(nm), z_yz(nm), amp_x, amp_y, ind1, ind2, f)) then
             !
             ! Point outside rectangular amp grid
             !
@@ -1165,14 +1292,7 @@ contains
             !
          endif
          !            
-         ! Weight factors
-         !    
-         f(1) = (1.0 - di1) * (1.0 - dj1)
-         f(2) = (      di1) * (1.0 - dj1)
-         f(3) = (      di1) * (      dj1) 
-         f(4) = (1.0 - di1) * (      dj1)
-         !
-         ! Wind
+         ! Pressure
          !
          pr = 0.0
          !                 
@@ -1207,12 +1327,10 @@ contains
    !   
    real*4, dimension(4)             :: f
    !
-   integer itspw, itw0, itw1, ix, iy, itw, irow, icol, nm, n, m, ip
+   integer itspw, itw0, itw1, itw, irow, icol, nm, n, m, ip
    integer, dimension(4)            :: ind1
    integer, dimension(4)            :: ind2
    !
-   real*4 x, y, yul, xll
-   real*4 di1, dj1
    real*4 prp
    real*4 meteo_t
    real*4 twfac
@@ -1262,33 +1380,9 @@ contains
       !
       ! Loop through grid points
       !
-      yul = ampr_y_llcorner + (ampr_nrows - 1)*ampr_dy + 0.5*ampr_dy
-      xll = ampr_x_llcorner + 0.5*ampr_dx
-      !
       do nm = 1, np
          !
-         x = z_xz(nm)
-         y = z_yz(nm)      
-         !
-         ! Determine row indices
-         !
-         iy = int((yul - y)/ampr_dy) + 1
-         ind1(1) = iy
-         ind1(2) = iy
-         ind1(3) = iy + 1
-         ind1(4) = iy + 1
-         dj1     = (yul - (iy - 1)*ampr_dy - y) / ampr_dy
-         !
-         ! Determine column indices
-         !
-         ix = int((x - xll)/ampr_dx) + 1
-         ind2(1) = ix
-         ind2(2) = ix + 1
-         ind2(3) = ix + 1
-         ind2(4) = ix
-         di1     = (x - (xll + (ix - 1)*ampr_dx)) / ampr_dx
-         !
-         if (iy<=1 .or. iy>=ampr_nrows .or. ix<=0 .or. ix>=ampr_ncols) then
+         if (.not. meteo_weights(z_xz(nm), z_yz(nm), ampr_x, ampr_y, ind1, ind2, f)) then
             !
             ! Point outside rectangular ampr grid
             !
@@ -1306,14 +1400,7 @@ contains
             !
          endif
          !
-         ! Weight factors
-         !    
-         f(1) = (1.0 - di1) * (1.0 - dj1)
-         f(2) = (      di1) * (1.0 - dj1)
-         f(3) = (      di1) * (      dj1) 
-         f(4) = (1.0 - di1) * (      dj1)
-         !
-         ! Wind
+         ! Precipitation
          !
          prp = 0.0
          !                 

@@ -132,11 +132,15 @@ module sfincs_lib
    !
    ! Called from: sfincs (main program), initialize (sfincs_bmi)
    !
+   use sfincs_error, only: stop_sfincs
+   !
+   implicit none
+   !
    integer :: ierr
    !
    call open_log()   
    !
-   error = 0 ! Error code. This is now only set to 1 in case of instabilities. Could also use other error codes, e.g. for missing files.
+   error = 0
    !
    ierr = 0 ! Always 0 or 1  ! Always 0 or 1 
    !
@@ -160,6 +164,14 @@ module sfincs_lib
       call write_log('Reading meteo data ...', 0)
       !
       call read_meteo_data()       ! Reads meteo data (amu, amv, spw file etc.)
+      !
+      if (error /= 0) then
+         !
+         call stop_sfincs(trim(error_message), error, ierr)
+         call close_log()
+         return
+         !
+      endif
       !
    endif   
    !
@@ -202,6 +214,22 @@ module sfincs_lib
    if (wavemaker) then
       !
       call initialize_wavemakers()
+      !
+   endif
+   !
+   ! Validate both inputs against the final mask before opening outputs or entering device data.
+   !
+   if (allow_partial_rain) call write_log('Warning : allow_partial_rain = 1', 1)
+   if (allow_invalid_river_sources) call write_log('Warning : allow_invalid_river_sources = 1', 1)
+   if (allocated(ampr_pr)) call check_rain_coverage()
+   if (nr_discharge_points > 0) call map_discharge_points()
+   !
+   if (error /= 0) then
+      !
+      error_message = 'Invalid spatial forcing. Check rainfall coverage and river receivers above.'
+      call stop_sfincs(trim(error_message), error, ierr)
+      call close_log()
+      return
       !
    endif
    !

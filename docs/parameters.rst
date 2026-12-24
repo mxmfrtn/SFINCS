@@ -183,6 +183,18 @@ Parameters for model input
 	  :default:		-999 (=not used)
 	  :min:			0
 	  :max:			0.1 (advised)
+	allow_partial_rain - mxmfrtn/SFINCS dev after 951f172
+	  :description:		Set to 1 to warn and use zero rectangular rainfall outside the sample centres of amprfile or netamprfile. By default any uncovered ordinary active cell stops initialization.
+	  :units:		-
+	  :default:		0
+	  :min:			0
+	  :max:			1
+	allow_invalid_river_sources - mxmfrtn/SFINCS dev after 951f172
+	  :description:		Set to 1 to warn and skip river sources without an ordinary active receiver. By default each point in srcfile or netsrcdisfile must resolve to a cell with kcs = 1.
+	  :units:		-
+	  :default:		0
+	  :min:			0
+	  :max:			1
 	amprblock
 	  :description:		Keyword controlling whether the input precipitation rate for 2D precipitation input fields is kept constant for the duration of the input time interval (block interpolation, amprblock = 1, default), or whether it is interpolated linearly in time (amprblock = 0).
 	  :units:		-

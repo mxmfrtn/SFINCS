@@ -911,10 +911,12 @@ subroutine make_quadtree_from_indices(np, indices, nmax, mmax, x0, y0, dx, dy, r
    !   indx : index of the quadtree cell (0 if not found)
    !
    ! Called from: get_sfincs_cell_index (sfincs_bmi), get_sfincs_cell_indices (sfincs_bmi),
-   !   read_boundary_data (sfincs_boundaries), initialize_discharges (sfincs_discharges),
+   !   read_boundary_data (sfincs_boundaries), map_discharge_points (sfincs_discharges),
    !   read_obs_points (sfincs_obspoints), read_rug_file (sfincs_runup_gauges),
    !   initialize_src_structures (sfincs_src_structures),
    !   initialize_urban_drainage (sfincs_urban_drainage)
+   !
+   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    !
    implicit none
    !
@@ -926,7 +928,7 @@ subroutine make_quadtree_from_indices(np, indices, nmax, mmax, x0, y0, dx, dy, r
    real*4               :: ytmp
    !
    integer              :: iref
-   integer              :: nmx
+   integer              :: nmx, mmx
    integer              :: n, m, nm, i1, i2, j
    !
    indx = 0
@@ -934,39 +936,31 @@ subroutine make_quadtree_from_indices(np, indices, nmax, mmax, x0, y0, dx, dy, r
    xtmp =   quadtree_cosrot*(x - quadtree_x0) + quadtree_sinrot*(y - quadtree_y0)
    ytmp = - quadtree_sinrot*(x - quadtree_x0) + quadtree_cosrot*(y - quadtree_y0)
    !   
+   if (.not. ieee_is_finite(xtmp) .or. .not. ieee_is_finite(ytmp)) return
+   if (xtmp < 0.0 .or. ytmp < 0.0) return
+   if (xtmp >= quadtree_mmax*quadtree_dxr(1) .or. ytmp >= quadtree_nmax*quadtree_dyr(1)) return
+   !
    do iref = quadtree_nr_levels, 1, -1
       !
+      ! Check both axes before flattening so an out-of-range row cannot wrap into another column.
+      !
       nmx = quadtree_nmax*2**(iref - 1)
+      mmx = quadtree_mmax*2**(iref - 1)
+      n   = floor(ytmp/quadtree_dyr(iref)) + 1
+      m   = floor(xtmp/quadtree_dxr(iref)) + 1
+      if (n < 1 .or. n > nmx .or. m < 1 .or. m > mmx) cycle
       !
-      n  = int(ytmp/quadtree_dyr(iref)) + 1
-      m  = int(xtmp/quadtree_dxr(iref)) + 1
       nm = (m - 1)*nmx + n
-      !
-      ! Find nm index of this point
-      !
       i1 = quadtree_first_point_per_level(iref)
       i2 = quadtree_last_point_per_level(iref)
+      if (i2 < i1) cycle
       !
-      if (nm>0) then      
-         !
-         indx = binary_search(quadtree_nm_indices(i1:i2), i2 - i1 + 1, nm)
-         !
-      endif
+      j = binary_search(quadtree_nm_indices(i1:i2), i2 - i1 + 1, nm)
+      if (j <= 0) cycle
+      if (quadtree_level(i1 + j - 1) /= iref) cycle
       !
-      if (indx>0) then
-         !
-         ! Now check if this is the point we're actually interested in (could also be another point with another refinement level with the same nm index)
-         !
-         if (quadtree_level(i1 + indx - 1) == iref) then
-            !
-            ! This must be our point
-            !
-            indx = indx + i1 - 1
-            exit
-            !
-         endif
-         !
-      endif
+      indx = i1 + j - 1
+      exit
       !
    enddo
    !

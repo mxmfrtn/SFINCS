@@ -244,6 +244,22 @@ Names are not read from the netcdf file, so the discharge points are named 'disc
 	# This writes sfincs_netsrcdisfile.nc and sets 'netsrcdisfile' in sfincs.inp (instead of srcfile/disfile).
 	sf.discharge_points.write(format="netcdf")
 
+River discharge locations in mxmfrtn/SFINCS
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Each point in ``srcfile`` or ``netsrcdisfile`` must fall in an ordinary active cell (``kcs = 1``) after the final mask changes.
+A point in a masked hole, on a boundary cell or outside the grid stops initialization. The log identifies the point, coordinates and reason.
+In local grid coordinates the lower edges belong to the grid and the upper edges fall outside it.
+A point exactly on a shared edge belongs to the cell on the increasing coordinate side.
+
+Check the coordinate reference system and mask before moving a point. To deliberately skip invalid receivers, add this line to ``sfincs.inp``.
+
+.. code-block:: text
+
+   allow_invalid_river_sources = 1
+
+The solver warns for each skipped point. Valid points still add their discharges, including points sharing a cell.
+
 Discharge output
 ^^^^^^^^^
 
@@ -253,7 +269,7 @@ River discharges, drainage structures and urban drainage zones all add their dis
 This output gives the river contribution per discharge point, next to 'drainage_discharge' (always written when drainage structures are present) and 'urban_drainage_discharge' (with 'store_urban_drainage_discharge = 1').
 Because a model can have many discharge points, this output is off by default.
 Note that this is the prescribed discharge, linearly interpolated to the model time (instantaneous value), and not a computed inflow.
-A point that falls outside the active model domain is still reported, even though its discharge does not enter the model.
+With ``allow_invalid_river_sources = 1``, skipped points still appear in this output. Exclude them when integrating the flow delivered to the model.
 	
 Meteo
 ---------
@@ -383,6 +399,26 @@ Spatially varying gridded netcdf
 
 The same spatially varying gridded input as using Delft3d' ascii input files can be specified using FEWS compatible Netcdf input files.
 Here for the wind the amu&amv files are combined into 1 Netcdf file (netamuamvfile), the precipitation is in a separate input file (netamprfile) as well as the atmospheric pressure (netampfile).
+
+**Sample locations in mxmfrtn/SFINCS.** For gridded wind, pressure and precipitation the NetCDF x and y coordinates give the sample centres.
+Use one-dimensional, finite, regularly spaced axes with at least two distinct samples each. Ascending and descending coordinates are supported.
+Keep the data in the same order as their coordinates. Use double precision for close samples at large projected coordinates.
+ASCII ``x_llcorner`` and ``y_llcorner`` remain outer corners. In both formats interpolation includes the first and last sample centres.
+
+Earlier builds shifted NetCDF samples by half a grid interval. If a preprocessing script subtracted half the signed spacing to compensate,
+remove that adjustment and write the original sample coordinates. Do not shift an already correct file.
+Check the sample ranges in ``sfincs.log`` and rerun any affected comparisons.
+To reproduce an older run, keep its original inputs and executable together. Fork revision ``951f172`` predates this correction.
+
+**Rainfall coverage.** The rectangular rain grid must cover every ordinary active cell centre, including initially dry cells.
+The log reports the count, area in square metres and coordinate extent of uncovered cells. Extend the forcing grid or, if zero rectangular rain is intended outside it, add this line to ``sfincs.inp``.
+
+.. code-block:: text
+
+   allow_partial_rain = 1
+
+The override emits a warning and changes only the uncovered rectangular rain contribution. It leaves other forcing components intact.
+This coverage check does not apply to uniform rain, wind alone or a standalone spiderweb field. Neither override permits malformed weather axes.
 
 Making this format netcdf file can be easily done using HydroMT-SFINCS functions.
 See those files for more information.

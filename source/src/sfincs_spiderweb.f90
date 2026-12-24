@@ -424,7 +424,7 @@ contains
    !
    !
    !
-   subroutine read_amuv_dimensions(filename,nt,nrows,ncols,x_llcorner,y_llcorner,dx,dy,nquant)
+   subroutine read_amuv_dimensions(filename, nt, nrows, ncols, x, y, nquant)
       !
       ! Read the dimensions and grid definition of an ASCII gridded meteo file.
       !
@@ -435,13 +435,13 @@ contains
       !   nt         : number of time blocks in the file
       !   nrows      : number of rows
       !   ncols      : number of columns
-      !   x_llcorner : x coordinate of the lower-left corner
-      !   y_llcorner : y coordinate of the lower-left corner
-      !   dx         : grid spacing in x direction
-      !   dy         : grid spacing in y direction
+      !   x, y       : sample centres in file order
       !   nquant     : number of quantities per time block
       !
       ! Called from: read_meteo_data (sfincs_meteo)
+      !
+      use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+      use sfincs_data, only: error, error_message
       !
       implicit none
       !
@@ -456,10 +456,8 @@ contains
       integer, intent(out) :: nt
       integer, intent(out) :: nrows
       integer, intent(out) :: ncols
-      real*4,  intent(out) :: x_llcorner
-      real*4,  intent(out) :: y_llcorner
-      real*4,  intent(out) :: dx
-      real*4,  intent(out) :: dy
+      real*8, dimension(:), allocatable, intent(out) :: x, y
+      real*4 :: x_llcorner, y_llcorner, dx, dy
       !
       ! Read input file
       !
@@ -474,6 +472,20 @@ contains
       call get_keyword(888, 'dy',         dy,         0.0)
       !   
       close(888)
+      !
+      ! ASCII coordinates denote outer corners. Rows start at the top of the grid.
+      !
+      if (ncols < 2 .or. nrows < 2 .or. dx <= 0.0 .or. dy <= 0.0 .or. &
+          .not. all(ieee_is_finite([x_llcorner, y_llcorner, dx, dy]))) then
+         !
+         error         = 1
+         error_message = 'Invalid ASCII weather grid dimensions, corner or spacing in '//trim(filename)
+         return
+         !
+      endif
+      allocate(x(ncols), y(nrows))
+      x = [(dble(x_llcorner) + (m - 0.5d0)*dx, m = 1, ncols)]
+      y = [(dble(y_llcorner) + (nrows - n + 0.5d0)*dy, n = 1, nrows)]
       !
       ! Open AMU file
       !

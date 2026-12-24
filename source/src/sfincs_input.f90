@@ -155,6 +155,7 @@ contains
       call get_keyword(500, 'crsgeo',                          crsgeo,                          .false.)           ! interpret grid coords as geographic (WGS84)
       call get_keyword(500, 'coriolis',                        coriolis,                        .true.)            ! include Coriolis force
       call get_keyword(500, 'amprblock',                       ampr_block,                      .true.)            ! treat 2D rainfall as block (true) or linearly interpolated (false)
+      call get_keyword(500, 'allow_partial_rain',              allow_partial_rain,              .false.)           ! allow zero rectangular rain outside sample centres
       call get_keyword(500, 'spwmergefrac',                    spw_merge_frac,                  0.5)               ! merge factor for spiderweb wind composite
       call get_keyword(500, 'usespwprecip',                    use_spw_precip,                  .true.)            ! use precipitation field from spiderweb file
       call get_keyword(500, 'global_model',                    global,                          .false., ['global'])  ! treat grid as global (wrap in x)
@@ -334,6 +335,7 @@ contains
       call get_keyword(500, 'output_on_quadtree_mesh',         use_quadtree_output,             .false., ['regular_output_on_mesh']) ! write quadtree output to quadtree mesh (only relevant for regular meshed grids)
       call get_keyword(500, 'store_dynamic_bed_level',         store_dynamic_bed_level,         .false.)           ! store time-varying bed level (subgrid)
       call get_keyword(500, 'store_river_discharge',           store_river_discharge,           .false.)           ! store river point discharges in his file
+      call get_keyword(500, 'allow_invalid_river_sources',     allow_invalid_river_sources,     .false.)           ! skip river points without an active receiver
       call get_keyword(500, 'store_urban_drainage_discharge',  store_urban_drainage_discharge,  .false.)           ! store urban drainage discharges in his file
       call get_keyword(500, 'store_cumulative_urban_drainage', store_cumulative_urban_drainage, .false.)           ! store cumulative urban drainage in map file
       call get_keyword(500, 'snapwave_use_nearest',            snapwave_use_nearest,            .true.)            ! use nearest-neighbour lookup for SnapWave boundary points

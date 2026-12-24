@@ -239,11 +239,21 @@ module sfincs_output
          !
       endif
       !
-      if (store_cumulative_precipitation) then
-         !      
+      if (precip .and. ((store_meteo .and. write_map) .or. &
+          (write_his .and. nobs > 0 .and. (store_meteo .or. outputtype_his /= 'net')))) then
+         !
          !$acc update host(prcp)
          !
-      endif   
+         ! Point history can fall between cumulative map writes.
+         !
+         if (write_his .and. nobs > 0 .and. store_meteo .and. store_cumulative_precipitation .and. &
+             .not. (write_max .and. dtmaxout > 0.0)) then
+            !
+            !$acc update host(cumprcp)
+            !
+         endif
+         !
+      endif
       !
       if (store_velocity) then
          !      
@@ -266,10 +276,15 @@ module sfincs_output
          !
       endif
       !
-      if (store_meteo) then
+      if (store_meteo .and. wind) then
          !
          !$acc update host(windu)
          !$acc update host(windv)
+         !
+      endif
+      !
+      if (store_meteo .and. patmos) then
+         !
          !$acc update host(patm)
          !
       endif

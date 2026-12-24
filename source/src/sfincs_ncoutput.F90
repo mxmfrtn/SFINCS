@@ -2098,6 +2098,8 @@ contains
         NF90(nf90_put_att(ncid, varid, 'crsgeo',logical2int(crsgeo))) 
         NF90(nf90_put_att(ncid, varid, 'coriolis',logical2int(coriolis))) 
         NF90(nf90_put_att(ncid, varid, 'amprblock',logical2int(ampr_block))) 
+        NF90(nf90_put_att(ncid, varid, 'allow_partial_rain', logical2int(allow_partial_rain)))
+        NF90(nf90_put_att(ncid, varid, 'allow_invalid_river_sources', logical2int(allow_invalid_river_sources)))
         NF90(nf90_put_att(ncid, varid, 'spwmergefrac',spw_merge_frac)) 
         NF90(nf90_put_att(ncid, varid, 'usespwprecip',logical2int(use_spw_precip)))         
         NF90(nf90_put_att(ncid, varid, 'global',logical2int(global))) 

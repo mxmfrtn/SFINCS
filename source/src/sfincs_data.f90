@@ -269,6 +269,8 @@ module sfincs_data
       logical       :: radstr
       logical       :: crsgeo
       logical       :: ampr_block
+      logical       :: allow_partial_rain
+      logical       :: allow_invalid_river_sources
       logical       :: global
       logical       :: store_tsunami_arrival_time
       logical       :: timestep_analysis
@@ -762,10 +764,8 @@ module sfincs_data
       real*4, dimension(:,:),     allocatable :: amuv_wu01
       real*4, dimension(:,:),     allocatable :: amuv_wv01
       integer                                 :: amuv_nquant
-      real*4                                  :: amuv_x_llcorner
-      real*4                                  :: amuv_y_llcorner
-      real*4                                  :: amuv_dx
-      real*4                                  :: amuv_dy
+      real*8, dimension(:), allocatable       :: amuv_x
+      real*8, dimension(:), allocatable       :: amuv_y
       !
       integer                                 :: amp_nt
       integer                                 :: amp_nrows
@@ -774,10 +774,8 @@ module sfincs_data
       real*4, dimension(:,:,:),   allocatable :: amp_patm
       real*4, dimension(:,:),   allocatable   :: amp_patm01
       integer                                 :: amp_nquant
-      real*4                                  :: amp_x_llcorner
-      real*4                                  :: amp_y_llcorner
-      real*4                                  :: amp_dx
-      real*4                                  :: amp_dy
+      real*8, dimension(:), allocatable       :: amp_x
+      real*8, dimension(:), allocatable       :: amp_y
       !
       integer                                 :: ampr_nt
       integer                                 :: ampr_nrows
@@ -786,10 +784,8 @@ module sfincs_data
       real*4, dimension(:,:,:),   allocatable :: ampr_pr
       real*4, dimension(:,:),   allocatable   :: ampr_pr01
       integer                                 :: ampr_nquant
-      real*4                                  :: ampr_x_llcorner
-      real*4                                  :: ampr_y_llcorner
-      real*4                                  :: ampr_dx
-      real*4                                  :: ampr_dy
+      real*8, dimension(:), allocatable       :: ampr_x
+      real*8, dimension(:), allocatable       :: ampr_y
       !
       real*4, dimension(:),     allocatable   :: twnd
       real*4, dimension(:),     allocatable   :: wndmag
@@ -1113,16 +1109,22 @@ module sfincs_data
     if(allocated(spw_pabs01)) deallocate(spw_pabs01)
     if(allocated(spw_prcp01)) deallocate(spw_prcp01)
     !
+    if (allocated(amuv_x)) deallocate(amuv_x)
+    if (allocated(amuv_y)) deallocate(amuv_y)
     if(allocated(amuv_times)) deallocate(amuv_times)
     if(allocated(amuv_wu)) deallocate(amuv_wu)
     if(allocated(amuv_wv)) deallocate(amuv_wv)
     if(allocated(amuv_wu01)) deallocate(amuv_wu01)
     if(allocated(amuv_wv01)) deallocate(amuv_wv01)
     !
+    if (allocated(amp_x)) deallocate(amp_x)
+    if (allocated(amp_y)) deallocate(amp_y)
     if(allocated(amp_times)) deallocate(amp_times)
     if(allocated(amp_patm)) deallocate(amp_patm)
     if(allocated(amp_patm01)) deallocate(amp_patm01)
     !
+    if (allocated(ampr_x)) deallocate(ampr_x)
+    if (allocated(ampr_y)) deallocate(ampr_y)
     if(allocated(ampr_times)) deallocate(ampr_times)
     if(allocated(ampr_pr)) deallocate(ampr_pr)
     if(allocated(ampr_pr01)) deallocate(ampr_pr01)

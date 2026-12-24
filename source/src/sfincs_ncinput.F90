@@ -55,6 +55,9 @@ module sfincs_ncinput
    !     Read the CF flag_values and flag_meanings attributes of a netCDF variable.
    !     Called from: initialize_vegetation (sfincs_vegetation)
    !
+   !   read_meteo_axis(ncid, varid, dimid, n, axis, label)
+   !     Read and validate one coordinate vector for the gridded weather readers.
+   !
    !   read_netcdf_amuv_data()
    !     Read gridded wind (u, v) from a netCDF file.
    !     Called from: read_meteo_data (sfincs_meteo)
@@ -108,6 +111,8 @@ module sfincs_ncinput
    use sfincs_log
    !
    implicit none
+   !
+   private :: read_meteo_axis
    !
    type net_type_bndbzsbzi
        integer :: ncid
@@ -794,13 +799,69 @@ module sfincs_ncinput
    end subroutine
 
 
+   subroutine read_meteo_axis(ncid, varid, dimid, n, axis, label)
+      !
+      ! Read a finite, uniformly spaced NetCDF axis in either direction.
+      !
+      ! Input: file, variable and dimension IDs, sample count and diagnostic label.
+      ! Output: sample centres in file order, or an initialization error.
+      !
+      ! Called from: read_netcdf_amuv_data, read_netcdf_amp_data, read_netcdf_ampr_data
+      !
+      use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+      use sfincs_data, only: error, error_message
+      !
+      implicit none
+      !
+      integer, intent(in)                            :: ncid, varid, dimid, n
+      character(len=*), intent(in)                   :: label
+      real*8, dimension(:), allocatable, intent(out) :: axis
+      integer                                        :: i, xtype, ndims, dims(1)
+      real*8                                         :: step, tol, scale, missing
+      !
+      error         = 1
+      error_message = 'Invalid '//label//' axis. Expected at least two finite, regularly spaced sample centres.'
+      if (n < 2) return
+      if (nf90_inquire_variable(ncid, varid, xtype=xtype, ndims=ndims) /= nf90_noerr) return
+      if (ndims /= 1) return
+      if (nf90_inquire_variable(ncid, varid, dimids=dims) /= nf90_noerr) return
+      if (dims(1) /= dimid) return
+      allocate(axis(n))
+      if (nf90_get_var(ncid, varid, axis) /= nf90_noerr) return
+      if (.not. all(ieee_is_finite(axis))) return
+      if (nf90_get_att(ncid, varid, '_FillValue', missing) == nf90_noerr) then
+         !
+         if (any(axis == missing)) return
+         !
+      endif
+      !
+      ! Test against the endpoints, allowing for rounding at the stored precision.
+      !
+      step  = (axis(n) - axis(1))/(n - 1)
+      if (step == 0.0d0 .or. .not. ieee_is_finite(step)) return
+      scale = maxval(abs(axis))
+      tol   = 8.0d0*spacing(scale)
+      if (xtype == nf90_float) tol = dble(spacing(real(scale)))
+      do i = 2, n
+         !
+         if ((axis(i) - axis(i - 1))*sign(1.0d0, step) <= 0.0d0) return
+         if (abs(axis(i) - (axis(1) + (i - 1)*step)) > tol) return
+         !
+      enddo
+      !
+      error         = 0
+      error_message = ' '
+      !
+   end subroutine read_meteo_axis
+   !
+   !
    subroutine read_netcdf_amuv_data()
    !
    ! Read gridded wind (u, v) from a netCDF file.
    !
    ! Called from: read_meteo_data (sfincs_meteo)
    !
-   ! Output is made exactly the same as original read_amuv_dimensions & read_amuv_file subroutines but then with data given by netcdf file
+   ! Coordinates are sample centres. Keep their order aligned with the fields.
    !
    use sfincs_date   
    use netcdf
@@ -816,9 +877,6 @@ module sfincs_ncinput
    real*4, dimension(:,:,:),   allocatable :: wvtmp   
    real*4, dimension(:,:,:),   allocatable :: amuv_wutmp 
    real*4, dimension(:,:,:),   allocatable :: amuv_wvtmp     
-   !
-   real*4, dimension(:),     allocatable :: wx
-   real*4, dimension(:),     allocatable :: wy
    !
    real*8, dimension(:), allocatable :: time_nc   ! netcdf time as read (real*8 to keep fractional units)
    !
@@ -862,6 +920,20 @@ module sfincs_ncinput
    NF90(nf90_inq_varid(net_file_amuv%ncid, wu_varname,   net_file_amuv%wu_varid) )      
    NF90(nf90_inq_varid(net_file_amuv%ncid, wv_varname,   net_file_amuv%wv_varid) )         
    !
+   ! Reverse the y centres together with the data rows below.
+   !
+   call read_meteo_axis(net_file_amuv%ncid, net_file_amuv%wx_varid, net_file_amuv%ncols_dimid, &
+                         amuv_ncols, amuv_x, 'amuv x')
+   if (error == 0) call read_meteo_axis(net_file_amuv%ncid, net_file_amuv%wy_varid, net_file_amuv%nrows_dimid, &
+                         amuv_nrows, amuv_y, 'amuv y')
+   if (error /= 0) then
+      !
+      NF90(nf90_close(net_file_amuv%ncid))
+      return
+      !
+   endif
+   amuv_y = amuv_y(amuv_nrows:1:-1)
+   !
    ! Allocate
    !
    allocate(amuv_times(amuv_nt))
@@ -875,13 +947,8 @@ module sfincs_ncinput
    allocate(amuv_wutmp(1, amuv_nrows, amuv_ncols))
    allocate(amuv_wvtmp(1, amuv_nrows, amuv_ncols))      
    !
-   allocate(wx(amuv_ncols))
-   allocate(wy(amuv_nrows))     
-   !
    ! Read values 
    NF90(nf90_get_var(net_file_amuv%ncid, net_file_amuv%time_varid, time_nc(:)))
-   NF90(nf90_get_var(net_file_amuv%ncid, net_file_amuv%wx_varid, wx(:)))
-   NF90(nf90_get_var(net_file_amuv%ncid, net_file_amuv%wy_varid, wy(:)))   
    !
    do nt = 1, amuv_nt 
       !      
@@ -904,14 +971,6 @@ module sfincs_ncinput
       amuv_wv(nt,:,:) = amuv_wvtmp(1,:,:)            
       !
    enddo                   
-   !
-   ! Determine other needed characteristics from grid input
-   !
-   amuv_x_llcorner = wx(1)
-   amuv_y_llcorner = wy(1)
-   !
-   amuv_dx = wx(2) - wx(1)   ! Input grid has to be a rectilinear, not curvilinear! So amuv_dx/dy is constant
-   amuv_dy = wy(2) - wy(1)   
    !
    ! Read time attribute
    !
@@ -950,8 +1009,6 @@ module sfincs_ncinput
    real*4, dimension(:,:,:),   allocatable :: patmtmp
    real*4, dimension(:,:,:),   allocatable :: amp_patmtmp 
    !
-   real*4, dimension(:),     allocatable :: px
-   real*4, dimension(:),     allocatable :: py
    !
    ! Variable names for Fews compatible netcdf input for prcp
    !
@@ -994,6 +1051,20 @@ module sfincs_ncinput
    NF90(nf90_inq_varid(net_file_amp%ncid, time_varname, net_file_amp%time_varid) )
    NF90(nf90_inq_varid(net_file_amp%ncid, patm_varname, net_file_amp%patm_varid) )      
    !   
+   ! Reverse the y centres together with the data rows below.
+   !
+   call read_meteo_axis(net_file_amp%ncid, net_file_amp%px_varid, net_file_amp%ncols_dimid, &
+                         amp_ncols, amp_x, 'amp x')
+   if (error == 0) call read_meteo_axis(net_file_amp%ncid, net_file_amp%py_varid, net_file_amp%nrows_dimid, &
+                         amp_nrows, amp_y, 'amp y')
+   if (error /= 0) then
+      !
+      NF90(nf90_close(net_file_amp%ncid))
+      return
+      !
+   endif
+   amp_y = amp_y(amp_nrows:1:-1)
+   !
    ! Allocate
    !
    allocate(amp_times(amp_nt))
@@ -1002,14 +1073,9 @@ module sfincs_ncinput
    allocate(amp_patm(amp_nt, amp_nrows, amp_ncols))   
    allocate(amp_patmtmp(1, amp_nrows, amp_ncols))   
    !
-   allocate(px(amp_ncols))
-   allocate(py(amp_nrows))   
-   !
    ! Read values 
    !
    NF90(nf90_get_var(net_file_amp%ncid, net_file_amp%time_varid, time_nc(:)))
-   NF90(nf90_get_var(net_file_amp%ncid, net_file_amp%px_varid, px(:)))
-   NF90(nf90_get_var(net_file_amp%ncid, net_file_amp%py_varid, py(:)))
    !
    do nt = 1, amp_nt 
       !      
@@ -1028,14 +1094,6 @@ module sfincs_ncinput
       !
    enddo
    !
-   ! Determine other needed characteristics from grid input
-   !
-   amp_x_llcorner = px(1)
-   amp_y_llcorner = py(1)
-   !
-   amp_dx = px(2) - px(1)   ! Input grid has to be a rectilinear, not curvilinear! So amp_dx/dy is constant
-   amp_dy = py(2) - py(1)   
-   !   
    ! Read time attribute
    !
    NF90(nf90_get_att(net_file_amp%ncid, net_file_amp%time_varid, UNITS, treftimefews))
@@ -1058,7 +1116,7 @@ module sfincs_ncinput
    !
    ! Called from: read_meteo_data (sfincs_meteo)
    ! 
-   ! Output is made exactly the same as original read_amuv_dimensions & read_amuv_file subroutines but then with data given by netcdf file
+   ! Coordinates are sample centres. Keep their order aligned with the fields.
    ! 
    use sfincs_date   
    use netcdf
@@ -1070,9 +1128,6 @@ module sfincs_ncinput
    !
    real*4, dimension(:,:,:),   allocatable :: prtmp
    real*4, dimension(:,:,:),   allocatable :: ampr_prtmp
-   !
-   real*4, dimension(:),     allocatable :: px
-   real*4, dimension(:),     allocatable :: py
    !
    real*8, dimension(:), allocatable :: time_nc   ! netcdf time as read (real*8 to keep fractional units)
    !
@@ -1126,6 +1181,20 @@ module sfincs_ncinput
       !
    endif
    !   
+   ! Reverse the y centres together with the data rows below.
+   !
+   call read_meteo_axis(net_file_ampr%ncid, net_file_ampr%px_varid, net_file_ampr%ncols_dimid, &
+                         ampr_ncols, ampr_x, 'ampr x')
+   if (error == 0) call read_meteo_axis(net_file_ampr%ncid, net_file_ampr%py_varid, net_file_ampr%nrows_dimid, &
+                         ampr_nrows, ampr_y, 'ampr y')
+   if (error /= 0) then
+      !
+      NF90(nf90_close(net_file_ampr%ncid))
+      return
+      !
+   endif
+   ampr_y = ampr_y(ampr_nrows:1:-1)
+   !
    ! Allocate
    !
    allocate(ampr_times(ampr_nt))
@@ -1134,14 +1203,9 @@ module sfincs_ncinput
    allocate(ampr_pr(ampr_nt, ampr_nrows, ampr_ncols))   
    allocate(ampr_prtmp(1, ampr_nrows, ampr_ncols))   
    !
-   allocate(px(ampr_ncols))
-   allocate(py(ampr_nrows))   
-   !
    ! Read values 
    !
    NF90(nf90_get_var(net_file_ampr%ncid, net_file_ampr%time_varid, time_nc(:)))
-   NF90(nf90_get_var(net_file_ampr%ncid, net_file_ampr%px_varid, px(:)))
-   NF90(nf90_get_var(net_file_ampr%ncid, net_file_ampr%py_varid, py(:)))
    !
    do nt = 1, ampr_nt 
       !      
@@ -1157,13 +1221,6 @@ module sfincs_ncinput
       ampr_pr(nt,:,:) = ampr_prtmp(1,:,:)      
       !
    enddo                   
-   ! Determine other needed characteristics from grid input
-   ampr_x_llcorner = px(1)
-   ampr_y_llcorner = py(1)
-   !
-   ampr_dx = px(2) - px(1)   ! Input grid has to be a rectilinear, not curvilinear! So ampr_dx/dy is constant
-   ampr_dy = py(2) - py(1)   
-   !   
    ! Read time attribute
    NF90(nf90_get_att(net_file_ampr%ncid, net_file_ampr%time_varid, UNITS, treftimefews))
    !         

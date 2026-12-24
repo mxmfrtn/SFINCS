@@ -16,8 +16,11 @@ module sfincs_discharges
    ! Subroutines:
    !
    !   initialize_discharges()
-   !     Read srcfile/disfile (ascii) or netsrcdisfile (netcdf), resolve
-   !     each source to its quadtree cell, and allocate runtime state.
+   !     Read srcfile/disfile (ascii) or netsrcdisfile (netcdf) and allocate runtime state.
+   !     Called from sfincs_lib at init time.
+   !
+   !   map_discharge_points()
+   !     Resolve sources to active cells after the final mask changes.
    !     Called from sfincs_lib at init time.
    !
    !   update_discharges(t, dt)
@@ -112,12 +115,11 @@ contains
       !
       use sfincs_data
       use sfincs_ncinput
-      use quadtree
       !
       implicit none
       !
       real*4    :: dummy
-      integer   :: isrc, itsrc, nmq, n, stat, j1, j2
+      integer   :: isrc, itsrc, n, stat, j1, j2
       logical   :: ok
       character(len=1024) :: line, line_trim
       !
@@ -276,24 +278,60 @@ contains
          !
       endif
       !
-      ! Map river sources to grid cells
+   end subroutine initialize_discharges
+   !
+   !
+   subroutine map_discharge_points()
+      !
+      ! Map river coordinates to ordinary active cells. Zero excludes a source from
+      ! accumulation while preserving its prescribed series in history output.
+      !
+      ! Called from: sfincs_initialize (sfincs_lib)
+      !
+      use sfincs_data
+      use quadtree
+      !
+      implicit none
+      !
+      integer           :: isrc, nmq, nm
+      character(len=48) :: reason
+      character(len=10) :: severity
+      !
+      severity = 'Error   : '
+      if (allow_invalid_river_sources) severity = 'Warning : '
       !
       do isrc = 1, nr_discharge_points
          !
          nmq = find_quadtree_cell(xsrc(isrc), ysrc(isrc))
+         nm  = 0
+         if (nmq > 0) nm = index_sfincs_in_quadtree(nmq)
          !
-         if (nmq > 0) then
+         if (nm <= 0) then
             !
-            nmindsrc(isrc) = index_sfincs_in_quadtree(nmq)
+            reason = 'outside grid or masked'
+            !
+         elseif (kcs(nm) /= 1) then
+            !
+            write(reason, '(a,i0)') 'not an ordinary active cell, kcs=', kcs(nm)
+            !
+         else
+            !
+            nmindsrc(isrc) = nm
+            cycle
             !
          endif
+         !
+         write(logstr, '(2a,i0,3a,g0,a,g0,2a)') severity, 'Skipping river source ', isrc, ' ', trim(src_name(isrc)), &
+            ' at (', xsrc(isrc), ', ', ysrc(isrc), '): ', trim(reason)
+         call write_log(logstr, 1)
+         if (.not. allow_invalid_river_sources) error = 1
          !
       enddo
       !
       deallocate(xsrc)
       deallocate(ysrc)
       !
-   end subroutine
+   end subroutine map_discharge_points
    !
    !-----------------------------------------------------------------------------------------------------!
    !

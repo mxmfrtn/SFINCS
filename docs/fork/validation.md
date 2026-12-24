@@ -1,6 +1,29 @@
 # Validation record
 
-## Current CPU and GPU results · 24 December 2026
+## Spatial forcing · 24 December 2026
+
+The standalone Linux builds of source tree `fa1e96121edd66c3e71939258097b8d6f3cd9a93` passed all 52 cases per target. The 14 existing cases and 21 new simulations ran on one CPU thread and on OpenACC with matching input hashes. The other 17 cases required startup rejection through **both** the executable and the C BMI caller. Each caller printed a marker after receiving the error. Rejections do not count as device execution.
+
+| Build | Standalone executable SHA-256 |
+|---|---|
+| CPU | `90d821c3209aca33a8a95279f0f50451cfd29f42257ecf955ede2f47d8faf0b6` |
+| GPU | `122cc60b8732d033950bafa74c9f9876e96a5e23760ddc1dff272bd1d29c34de` |
+
+Both builds used the same Git tree archive and the toolchain listed for the upstream merge below, without MRRpy. All 35 successful GPU runs had device linkage, 5–98 matching live PID samples and 63–86,406 CUDA kernel launches per run, plus normal completion. These tests use generated inputs. They do not establish accuracy for a particular watershed.
+
+### Changes from fork revision `951f172`
+
+- **Rain placement.** A constant two-row grid previously produced zero rain. Both targets now recover 36 mm/h at all covered centres including the four corners. For steady rain, interpolate between 48 mm/h at x = 700,112 m and 72 mm/h at x = 700,128 m. The central column at x = 700,120 m changed from 47.99895 to 60.00085 mm after one hour. The maximum absolute error over 496 faces was 0.00245 mm against a 0.01 mm limit.
+- **Volume and storage.** The one-hour basin total changed from 3,932.126 to 3,981.282 m³ against 3,981.312 m³ expected (0.01% limit). Infiltration was 458.468 m³, signed storage gain was 3,522.834 m³ and the residual was −0.00051% on each target. Minimum recorded storage was zero in the four cases reporting volume. The dry interval and sealed cells had zero additional uptake.
+- **Controls.** Steady and disabled share the corrected rain. Their common stage, velocity and soil fields matched exactly on each target. For the other 12 original cases, 405 numeric map and history variables per target matched the archived fork exactly, including masks and clocks, excluding runtime metrics. The original CPU/GPU limits below still apply.
+- **Coverage.** Cropping the last rain sample to x = 700,240 m excluded 16 dry active cells covering 4,096 m². The explicit override left their rectangular rain at zero. Moving the final sample to x = 700,248 m covered all 16. A separate geographic test checked the physical area of eight uncovered cells. Tests at y = 5,100,075 m placed the sample edge 0.5 m inside and outside that row.
+- **Weather and GPU output.** Gradient, reversed-row, wet-pixel and ASCII checks used analytical fields. Limits were 0.001 mm/h, 0.0001 m/s per wind component and 0.1 Pa. At (55, 35) the wind changed from (2.45, 4.25) to (2.55, 4.35) m/s and pressure from 100,095 to 100,125 Pa. GPU rain without cumulative output changed from zero to 36 mm/h. At 60 s between maximum outputs, cumulative station rain changed from zero to 0.6 mm.
+- **River delivery.** A source 1 m north of the grid previously delivered 120 m³ on the southern edge. A distant source reported 120 m³ and delivered none. Both now fail by default. The valid two-minute control delivered 120.00001 m³. Two sources sharing one cell and a third in a separate pool delivered 120.00001 and 240.00007 m³ to their respective pools (0.01 m³ limit). An explicitly skipped NetCDF source retained its prescribed history and added zero. Scalar and bulk BMI lookups agreed on regular, rotated and refined grids, including all 496 refined mesh centres with and without subgrid tables.
+- **Independent overrides.** With both faults present, only enabling both settings allowed simulation. The valid source contributed 120 m³ within 0.01 m³ after accounting for rain. The [forcing guide](../input_forcing.rst) describes migration and prescribed history.
+
+Before the final import cleanup, four alternating pairs of steady runs gave median solver simulation times of 0.3680 s before and 0.3625 s after on CPU and 0.5780 s for both on GPU. These short runs include device logging on GPU. They cannot establish a performance change on production grids.
+
+## Upstream merge before spatial corrections · 24 December 2026
 
 All 14 cases passed on both targets for the fork's `source` tree `aa65a8c92fe7d5852b15d36e0727caba81a83cfa`. It differs from [Deltares 20eb822](https://github.com/Deltares/SFINCS/commit/20eb82220dbfaac44cbb1c112940d0a6f35fd953) only in the two Green–Ampt corrections. The [build instructions](development.md) and locked Linux dependencies were used for the previous fork, unmodified upstream and merged source. The merged build used a Git tree archive before commit. All used NVIDIA HPC SDK 26.11, CUDA 13.4, NetCDF-C 4.10.1 and the bundled NetCDF-Fortran. The runner used Python 3.12.3, NumPy 2.5.5 and netCDF4 1.7.5.1.post1 without MRRpy.
 
@@ -50,7 +73,7 @@ For each case the GPU reported 86,406 kernel launches, including 14,401 from the
 
 A separate checkout containing only the public files reproduced all eight CPU and GPU passes with the documented Python packages in a fresh environment. A clean Ubuntu 24.04 container also built both targets using distribution NetCDF-C 4.9.2 and Autoconf 2.71, then ran all eight cases on CPU. GPU device results above use the locked host build.
 
-## Run the 14 cases
+## Run the 52 cases
 
 Start in the checkout with the CPU and GPU executables produced by the [build instructions](development.md). Use fresh output directories. The Python environment below is for the test runner. SFINCS itself runs directly.
 
@@ -66,9 +89,11 @@ python -I "$runner" .runtime/dev-cpu .runtime/connections-cpu --target cpu --str
 python -I "$runner" .runtime/dev-gpu .runtime/connections-gpu --target gpu --structures --cpu-reference .runtime/connections-cpu
 python -I "$runner" .runtime/dev-cpu .runtime/interfaces-cpu --target cpu --interfaces
 python -I "$runner" .runtime/dev-gpu .runtime/interfaces-gpu --target gpu --interfaces --cpu-reference .runtime/interfaces-cpu
+python -I "$runner" .runtime/dev-cpu .runtime/spatial-cpu --target cpu --spatial
+python -I "$runner" .runtime/dev-gpu .runtime/spatial-gpu --target gpu --spatial --cpu-reference .runtime/spatial-cpu
 ```
 
-Keep the complete build directories and the same exported `SDK`, `GPU_TARGET` and optional `TOOLS` settings. The interface suite links the C caller against each build's static SFINCS and NetCDF-Fortran libraries. Each BMI case runs in its own process. The forcing and wave cases use the standalone executable.
+Keep the complete build directories and the same exported `SDK`, `GPU_TARGET` and optional `TOOLS` settings. The interface and spatial suites link the C caller against each build's static SFINCS and NetCDF-Fortran libraries. Each BMI case runs in its own process. The forcing and wave cases use the standalone executable.
 
 A successful suite writes `results.json` in its output directory with the revision, source tree, binary and input hashes, case metrics and device evidence. Each case directory contains its model inputs, logs and NetCDF outputs. Use `--device` with an NVIDIA index or UUID on multi-GPU hosts. The runner rejects mismatched CPU inputs or source and exits nonzero on failure. Keep the raw files private because they include local paths and device identifiers.
 
@@ -146,6 +171,8 @@ Each connection run on the clean 26.11 build recorded 14,401 structure kernel la
 
 ## Optional historical infiltration controls
 
+The historical `--baseline` comparison expects the earlier NetCDF sample offset. Use `951f172` with the original unmodified forcing files for that comparison. For a different historical model use its original binary and inputs, including any manual coordinate adjustment. Run the current solver with the independent targets above.
+
 Use a clean Python 3.12 environment and run from the repository root. The solver runs directly as a subprocess. No installer, registry or model builder is consulted. Set `SDK` and `TOOLS` as in [Development](development.md). Each invocation needs a new output directory.
 
 ```sh
@@ -155,25 +182,25 @@ python -m pip install numpy==2.5.5 netCDF4==1.7.5.1.post1
 python -I -c 'import importlib.util as u; assert u.find_spec("MRRpy") is None'
 unset SFINCS_PATH MRRPY_HOME PYTHONPATH
 export LD_LIBRARY_PATH="$SDK/compilers/lib${TOOLS:+:$TOOLS/lib}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-for rev in 9491715c 264e7f7 HEAD; do
+for rev in 9491715c 264e7f7 951f172; do
     tests/regression/build.sh "$rev" cpu ".runtime/$rev-cpu"
 done
 runner=tests/regression/run.py
 for rev in 9491715c 264e7f7; do
     python -I "$runner" ".runtime/$rev-cpu" ".runtime/run-$rev-cpu" --target cpu --expect upstream
 done
-python -I "$runner" .runtime/HEAD-cpu .runtime/run-HEAD-cpu --target cpu --baseline .runtime/run-264e7f7-cpu
+python -I "$runner" .runtime/951f172-cpu .runtime/run-951f172-cpu --target cpu --baseline .runtime/run-264e7f7-cpu
 ```
 
 Run this second block only with an available NVIDIA device. Use `--device` to select a different index or UUID. An unsuccessful invocation exits nonzero. A completed reference run with `--expect upstream` or `--expect stale` means the known defects were reproduced.
 
 ```sh
-for rev in 9491715c 264e7f7 HEAD; do
+for rev in 9491715c 264e7f7 951f172; do
     tests/regression/build.sh "$rev" gpu ".runtime/$rev-gpu"
 done
 python -I "$runner" .runtime/9491715c-gpu .runtime/run-9491715c-gpu --target gpu --expect stale --cpu-reference .runtime/run-9491715c-cpu
 python -I "$runner" .runtime/264e7f7-gpu .runtime/run-264e7f7-gpu --target gpu --expect upstream --cpu-reference .runtime/run-264e7f7-cpu
-python -I "$runner" .runtime/HEAD-gpu .runtime/run-HEAD-gpu --target gpu --cpu-reference .runtime/run-HEAD-cpu --baseline .runtime/run-264e7f7-gpu
+python -I "$runner" .runtime/951f172-gpu .runtime/run-951f172-gpu --target gpu --cpu-reference .runtime/run-951f172-cpu --baseline .runtime/run-264e7f7-gpu
 ```
 
 Inspect `results.json`, solver logs, linkage, build logs and executable checksums. The GPU runner requires matching CPU source and input hashes. The historical GPU control uses only steady rain. For the intermediate dry-only correction, use `--expect dry-only`.

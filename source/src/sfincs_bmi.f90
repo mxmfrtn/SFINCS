@@ -663,7 +663,7 @@ contains
    !   y    : y coordinate(s) of the point(s)
    !
    ! Output:
-   !   indx : index of the cell that contains the point (1-based)
+   !   indx : index of the cell that contains the point (1-based, 0 on a miss)
    !
    ! Returns:
    !   ierr : error code (0 = success)
@@ -681,7 +681,8 @@ contains
       !
       !
       nmq = find_quadtree_cell(real(x, kind=4), real(y, kind=4))
-      indx = index_sfincs_in_quadtree(nmq)
+      indx = 0
+      if (nmq > 0) indx = index_sfincs_in_quadtree(nmq)
       !
       ierr = 0
       !
@@ -696,7 +697,7 @@ contains
    !   n    : number of points
    !
    ! Output:
-   !   indx : index of the cell that contains each point (1-based)
+   !   indx : index of the cell that contains each point (1-based, 0 on a miss)
    !
    ! Returns:
    !   ierr : error code (0 = success)
@@ -718,7 +719,7 @@ contains
          !
          nmq = find_quadtree_cell(real(x(iq), kind=4), real(y(iq), kind=4))
          !
-         if (nmq > 0.0) then
+         if (nmq > 0) then
             !
             indx(iq) = index_sfincs_in_quadtree(nmq)
             !

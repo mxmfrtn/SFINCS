@@ -89,7 +89,7 @@ Output and utilities:
    4. `initialize_boundaries`, `initialize_roughness`, `initialize_storage_volume`, `initialize_vegetation`.
    5. `initialize_hydro`: initial water levels and fluxes (including restart).
 4. Structures, boundary data, observation points, cross-sections, run-up gauges.
-5. Processes: `initialize_infiltration`, `initialize_discharges`, `initialize_src_structures`, `initialize_urban_drainage`, `initialize_wave_statistics`, then non-hydrostatic, wave makers and bathtub when switched on.
+5. Processes: `initialize_infiltration`, `initialize_discharges`, `initialize_src_structures`, `initialize_urban_drainage`, `initialize_wave_statistics`, then non-hydrostatic and wave makers when switched on. Check rectangular rain coverage and map river sources against the final mask before bathtub initialization, output and device setup.
 6. SnapWave coupling, when switched on.
 7. `initialize_output`.
 8. `deallocate_quadtree`: the quadtree neighbour arrays (`quadtree_md`, `quadtree_mu`, ...) are freed here. Code that needs them must run before this point.

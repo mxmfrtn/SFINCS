@@ -6,8 +6,8 @@ module sfincs_error
    !
    ! Subroutines / functions:
    !
-   !   stop_sfincs(message, error_code)
-   !     Write an error message to the log and stop SFINCS with the given error code.
+   !   stop_sfincs(message, error_code, ierr)
+   !     Log an error and return its code if requested, otherwise stop SFINCS.
    !     Called from: check_file_exists (sfincs_error) and the input and initialization
    !       routines of many modules
    !
@@ -47,28 +47,42 @@ module sfincs_error
    !
    contains
    !
-   subroutine stop_sfincs(message, error_code)
+   subroutine stop_sfincs(message, error_code, ierr)
    !
-   ! Write an error message to the log and stop SFINCS with the given error code.
+   ! Log an error and return its code if requested, otherwise stop SFINCS.
    !
    ! Input:
    !   message    : error message to write to the log
    !   error_code : exit code
+   !
+   ! Output:
+   !   ierr       : optional status for callers that handle the failure
    !
    ! Called from: check_file_exists (sfincs_error) and the input and initialization routines
    !   of many modules
    !
    implicit none
    !
-   integer, intent(in)          :: error_code
-   character(len=*), intent(in) :: message
+   integer, intent(in)            :: error_code
+   integer, intent(out), optional :: ierr
+   character(len=*), intent(in)   :: message
    !
    write(logstr,'(a, a)')'Error   : ', message
    call write_log(logstr, 1)
-   stop error_code
-   !   
-   end
-   ! 
+   !
+   if (present(ierr)) then
+      !
+      ierr = error_code
+      !
+   else
+      !
+      stop error_code
+      !
+   endif
+   !
+   end subroutine stop_sfincs
+   !
+   !
    function check_file_exists(file_name, file_type, stop_on_error) result(exists)
    !
    ! Checks if file exists

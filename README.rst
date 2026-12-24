@@ -3,7 +3,7 @@ mxmfrtn/SFINCS
 
 This GPL-3.0 fork of `Deltares SFINCS <https://github.com/Deltares/SFINCS>`__
 provides a standalone NVIDIA GPU build, a regression runner that verifies GPU
-execution, and two corrections to rainfall-limited Green–Ampt infiltration.
+execution, and corrections to spatial forcing and Green–Ampt infiltration.
 
 GPU quick-start (Linux x86-64)
 ------------------------------
@@ -65,14 +65,18 @@ The baseline also includes `Deltares commit 74b1333 <https://github.com/Deltares
 which copies current and maximum cell volumes and cumulative infiltration from
 the GPU before the corresponding output is written.
 
+**Spatial forcing.** NetCDF weather coordinates now denote sample centres.
+Remove any manual half-cell compensation. Uncovered rainfall cells and invalid
+river receivers stop initialization by default. See the
+`forcing guide <docs/input_forcing.rst>`__ for the two independent overrides.
+
 **Upstream compatibility.** NetCDF forcing times in minutes now retain
 fractional minutes during conversion. BMI callers that change the bed must
 migrate from ``update_zbuv`` to ``update_bed_level``. See the
 `interface changes <docs/fork/development.md>`__ before updating a coupled model.
 
-**Current validation.** Solver source tree ``aa65a8c`` passed 14 cases on CPU and
-GPU covering infiltration, outputs, connections, NetCDF forcing times,
-wave heights and BMI bed updates. The GPU runs
+**Current validation.** Solver source tree ``fa1e961`` passed 52 cases per target
+on CPU and GPU, including 17 expected startup rejections. The 35 successful GPU runs
 recorded kernel launches and the solver PID on the selected device. The
 `validation record <docs/fork/validation.md>`__ includes the discharge and
 water-balance comparisons. See the `fork guides <docs/fork/index.md>`__ and

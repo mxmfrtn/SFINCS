@@ -9,6 +9,7 @@ import platform
 import re
 import shutil
 import subprocess
+import sys
 import time
 import tomllib
 
@@ -166,6 +167,12 @@ def inspect(case, dest, expected, reference=None):
             return result
         require(abs(residual) < 0.1, f"Budget residual {residual}%")
         if case == "steady":
+            if expected == "fixed" and "allow_partial_rain" in m["inp"].ncattrs():
+                x = grid["mesh2d_face_x"][:]
+                expected_mm = 48 + 24 * np.clip((x - 700112) / 16, 0, 1)
+                np.testing.assert_allclose(rain[-1] * 1000, expected_mm, atol=0.01, rtol=0)
+                np.testing.assert_allclose(water, 3981.312, rtol=1e-4)
+                result["rain_max_error_mm"] = float(abs(rain[-1] * 1000 - expected_mm).max())
             require(np.all(inf > 0) and np.all(np.diff(stored.sum(axis=1)) > 0)
                     and peak.count() == 496 and np.all(peak[-1] + 2e-5 >= stored.max(axis=0))
                     and np.ptp(h["point_zs"][:]) > 0, "Missing steady-rain response")
@@ -443,6 +450,10 @@ def inspect_interface(case, dest, cpu_reference):
             require(not flow.mask.any(), "Missing discharge")
             np.testing.assert_allclose(flow, expected, rtol=0, atol=1e-6)
             result = {}
+            if case != "waves":
+                volume = 100 * (m["h"][-1] - m["h"][0]).sum()
+                np.testing.assert_allclose(volume, 120, atol=0.01, rtol=0)
+                result["delivered_m3"] = float(volume)
             if case != "ascii":
                 with nc.Dataset(dest.parent / "ascii" / "sfincs_his.nc") as ref:
                     result["ascii_errors"] = compare(h, his_fields, ref)
@@ -465,6 +476,7 @@ def main():
     p.add_argument("--target", choices=("cpu", "gpu"), required=True)
     suite = p.add_mutually_exclusive_group()
     suite.add_argument("--structures", action="store_true", help="Run three historical connection fixtures")
+    suite.add_argument("--spatial", action="store_true", help="Test weather samples and river receivers")
     suite.add_argument("--interfaces", action="store_true", help="Test NetCDF times, Hm0 and BMI bed updates")
     p.add_argument("--expect", choices=("fixed", "upstream", "dry-only", "stale"), default="fixed")
     p.add_argument("--cpu-reference", type=Path, help="Matching CPU run directory for GPU checks")
@@ -472,7 +484,7 @@ def main():
     p.add_argument("--device", default="0", help="NVIDIA index or UUID")
     args = p.parse_args()
     gpu = args.target == "gpu"
-    require(not (args.structures or args.interfaces) or (args.expect == "fixed" and not args.baseline),
+    require(not (args.structures or args.interfaces or args.spatial) or (args.expect == "fixed" and not args.baseline),
             "--expect and --baseline apply only to the infiltration suite")
     require(gpu == bool(args.cpu_reference), "Supply --cpu-reference only and always for GPU runs")
     require(args.expect != "stale" or gpu, "Stale-output control needs the Hautacam GPU build")
@@ -505,14 +517,23 @@ def main():
     if args.structures:
         manifests = json.loads((STRUCTURES / "manifest.json").read_text())
         cases = ("ST02", "ST03", "ST04")
-    if args.interfaces:
+    if args.interfaces or args.spatial:
         cases = INTERFACES
+        if args.spatial:
+            sys.path.insert(0, str(Path(__file__).resolve().parent))
+            import spatial
+            cases = spatial.CASES
         bmi = build_bmi(args.build, args.output, gpu)
         info["bmi_sha256"] = digest(bmi)
     for case in cases:
         dest = args.output / case
         solver = exe
-        if args.interfaces:
+        if args.spatial:
+            spatial.prepare(case, dest, prepare, prepare_interface)
+            hashes = {p.name: digest(p) for p in sorted(dest.iterdir())}
+            if (dest / "lookup.txt").exists():
+                solver = bmi
+        elif args.interfaces:
             hashes = prepare_interface(case, dest)
             if case.startswith("bed_"):
                 solver = bmi
@@ -522,9 +543,15 @@ def main():
             hashes = prepare(case, dest)
         if gpu:
             require(hashes == cpu["cases"][case]["inputs"], "CPU inputs differ")
-        result = execute(solver, dest, device)
+        if args.spatial and case in spatial.REJECT:
+            result = spatial.reject(case, dest, exe, bmi, device)
+        else:
+            result = execute(solver, dest, device)
         result["inputs"] = hashes
-        if args.interfaces:
+        if args.spatial:
+            if case not in spatial.REJECT:
+                result.update(spatial.inspect(case, dest, args.cpu_reference, compare))
+        elif args.interfaces:
             if gpu:
                 require(bool(result["wave_kernels"]) == (case == "waves"), "Unexpected wave kernel activity")
             result.update(inspect_interface(case, dest, args.cpu_reference))
@@ -533,6 +560,10 @@ def main():
             result.update(inspect_structure(case, dest, manifests[case], args.cpu_reference))
         else:
             result.update(inspect(case, dest, args.expect, args.cpu_reference / case if gpu else None))
+        if case == "disabled":
+            for filename, fields in (("sfincs_map.nc", MAP), ("sfincs_his.nc", HISTORY)):
+                with nc.Dataset(dest / filename) as actual, nc.Dataset(args.output / "steady" / filename) as ref:
+                    compare(actual, fields, ref)
         if args.baseline:
             require(hashes == baseline["cases"][case]["inputs"], "Baseline inputs differ")
             if case in ("steady", "disabled"):

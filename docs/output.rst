@@ -346,13 +346,13 @@ For a quadtree model (see :ref:`quadtree`), the cell centre coordinates are 'mes
 	  :description:		Atmospheric pressure per 'dtmapout' timestep, only given if 'storemeteo = 1' and pressure input is given.
 	  :units:		Pa
 	precipitation_rate
-	  :description:		Precipitation rate per 'dtmapout' timestep, only given if 'storemeteo = 1' and precipitation input is given.
+	  :description:		Precipitation rate per 'dtmapout' timestep, written for precipitation input with 'storemeteo = 1', independently of 'storecumprcp'.
 	  :units:		mm/hr
 	bucket_volume
 	  :description:		Current bucket storage per 'dtmapout' timestep, only given for inftype = bkt.
 	  :units:		m
 	inp
-	  :description:		Copy of all the supplied input to SFINCS from 'sfincs.inp'.
+	  :description:		Input settings from 'sfincs.inp'. In mxmfrtn/SFINCS the map and history files include the effective 'allow_partial_rain' and 'allow_invalid_river_sources' flags (0 or 1).
 	  :units:		-
 	total_runtime
 	  :description:		Total model runtime in seconds, as displayed by SFINCS to the screen.
@@ -442,7 +442,7 @@ This file is only created if at least one of the following is supplied: observat
 	  :description:		Instantaneous precipitation rate per 'dthisout' timestep, corresponding with netcdf variable 'time'.
 	  :units:		mm/hr
 	point_cumprcp
-	  :description:		Cumulative precipitation depth per 'dthisout' timestep, only given if 'storecumprcp = 1', corresponding with netcdf variable 'time'.
+	  :description:		Cumulative precipitation depth at each history time, including times between maximum map outputs. Requires precipitation input, 'storemeteo = 1' and 'storecumprcp = 1'.
 	  :units:		m
 	point_qinf
 	  :description:		Instantaneous infiltration rate per 'dthisout' timestep, corresponding with netcdf variable 'time'.
@@ -463,6 +463,6 @@ This file is only created if at least one of the following is supplied: observat
 	  :description:		Name of each river discharge point, taken from the optional quoted name after x and y in the 'srcfile', or auto-generated as 'discharge_0001', 'discharge_0002', etc. when no name is given (always the case for 'netsrcdisfile'). Only written when 'store_river_discharge = 1'.
 	  :units:		-
 	river_discharge
-	  :description:		Discharge per river discharge point per 'dthisout' timestep, corresponding with netcdf variable 'time'. This is the prescribed discharge from the dis/netsrcdis input, linearly interpolated to the model time (instantaneous value, not time-averaged). It is not corrected afterwards, so a point that falls outside the active model domain is still reported, even though its discharge does not enter the model. Only written when 'store_river_discharge = 1'.
+	  :description:		Discharge per river discharge point per 'dthisout' timestep, corresponding with netcdf variable 'time'. This is the prescribed discharge from the dis/netsrcdis input, linearly interpolated to the model time (instantaneous value, not time-averaged). When 'allow_invalid_river_sources = 1', a skipped point retains its prescribed series but adds no water. Check 'sfincs.log' before integrating delivered flow. Only written when 'store_river_discharge = 1'.
 	  :standard_name:	discharge
 	  :units:		m3/s
