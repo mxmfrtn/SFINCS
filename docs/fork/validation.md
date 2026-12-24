@@ -1,6 +1,29 @@
 # Validation record
 
-## Current CPU and GPU results · 14 December 2026
+## Current CPU and GPU results · 24 December 2026
+
+All 14 cases passed on both targets for the fork's `source` tree `aa65a8c92fe7d5852b15d36e0727caba81a83cfa`. It differs from [Deltares 20eb822](https://github.com/Deltares/SFINCS/commit/20eb82220dbfaac44cbb1c112940d0a6f35fd953) only in the two Green–Ampt corrections. The [build instructions](development.md) and locked Linux dependencies were used for the previous fork, unmodified upstream and merged source. The merged build used a Git tree archive before commit. All used NVIDIA HPC SDK 26.11, CUDA 13.4, NetCDF-C 4.10.1 and the bundled NetCDF-Fortran. The runner used Python 3.12.3, NumPy 2.5.5 and netCDF4 1.7.5.1.post1 without MRRpy.
+
+| Target | Standalone executable SHA-256 |
+|---|---|
+| CPU, one OpenMP thread | `903e6bf432ff9d61b1a8b4dfb32d9205bfa3162c07999005523448326a2f6653` |
+| GPU, OpenACC | `f90ef88f16f330af77792dce3562cc0a3dd5b5317773bc157cd4c8c757504751` |
+
+**Existing cases.** For each target, 295 numeric map and history variables across the original eight cases matched `6d74e41` exactly, including their masks. The comparison excluded run times, average step and the input metadata variable. Deltares `20eb822` still lost 1.092253 m³ during the dry minute and 0.006827 m³ in the sealed-cell test. Both losses were zero in the fork. The largest rainfall budget residual was 0.000859%. All three connections passed the original discharge, stage and volume limits. Their maximum GPU versus CPU endpoint-stage difference was 2.39 × 10⁻⁷ m.
+
+**New cases.** On each target the six cases matched unmodified `20eb822` across 162 numeric map and history variables. The synthetic regular grid uses local coordinates with one dry corner. The generated inputs have no EPSG identifier.
+
+| Check | Result on both targets |
+|---|---|
+| ASCII discharge and two NetCDF clocks | A 120 s triangular flow series sampled every 10 s was encoded as fractional minutes since the 2026 model start and since 1970. Relative to ASCII, maximum station-stage errors on `6d74e41` were 0.034598 m and 0.013977 m respectively. Both stage and discharge matched ASCII exactly after the update. |
+| Wave statistics | With a 5 s filter, output began at 10 s in 95 wet cells. The dry corner retained fill values. Station and map Hm0 agreed exactly. The maximum error against a double-precision reconstruction from quarter-second map levels was 7.95 × 10⁻⁸ m. |
+| BMI on regular and refined subgrid models | The [C caller](../../tests/regression/bmi.c) checked guarded shape buffers, both grid indices, an unknown variable, an unallocated array and explicit `dzbext` allocation. A uniform 0.125 m lift after 2 s with `movingbed_filter = 0` changed bed and stage together. Storage drift was zero in both grids. |
+
+All 14 GPU runs had the expected linkage, 6–122 live process samples per case, CUDA kernel launches and normal completion. The wave case launched 1,443 wave-statistics kernels. Each connection launched 14,401 structure kernels. All GPU comparisons used matching CPU source and input hashes.
+
+**Timing.** Four alternating pairs of steady-rain runs gave median simulation times of 0.5775 s before and 0.6165 s after the merge on CPU, and 0.5530 s and 0.5535 s on GPU. CPU ranges overlapped (0.525–0.680 s and 0.579–0.782 s). These short runs with device logging offer limited evidence about performance on larger domains.
+
+## Earlier CPU and GPU results · 14 December 2026
 
 All eight cases passed on both targets for solver source tree `5f7de60146a3bd8e56537c2d5881ab31d2c6d1a7`, preserved at fork revision `72fdcd814ac3271be6f30f134e1c1a565ba5c920`. Both executables were built from a Git archive using the locked Linux x86-64 dependencies. The standalone test environment used Python 3.12.3, NumPy 2.5.5 and netCDF4 1.7.5.1.post1 with no MRRpy package installed.
 
@@ -27,7 +50,7 @@ For each case the GPU reported 86,406 kernel launches, including 14,401 from the
 
 A separate checkout containing only the public files reproduced all eight CPU and GPU passes with the documented Python packages in a fresh environment. A clean Ubuntu 24.04 container also built both targets using distribution NetCDF-C 4.9.2 and Autoconf 2.71, then ran all eight cases on CPU. GPU device results above use the locked host build.
 
-## Run the eight cases
+## Run the 14 cases
 
 Start in the checkout with the CPU and GPU executables produced by the [build instructions](development.md). Use fresh output directories. The Python environment below is for the test runner. SFINCS itself runs directly.
 
@@ -41,9 +64,13 @@ python -I "$runner" .runtime/dev-cpu .runtime/soil-cpu --target cpu
 python -I "$runner" .runtime/dev-gpu .runtime/soil-gpu --target gpu --cpu-reference .runtime/soil-cpu
 python -I "$runner" .runtime/dev-cpu .runtime/connections-cpu --target cpu --structures
 python -I "$runner" .runtime/dev-gpu .runtime/connections-gpu --target gpu --structures --cpu-reference .runtime/connections-cpu
+python -I "$runner" .runtime/dev-cpu .runtime/interfaces-cpu --target cpu --interfaces
+python -I "$runner" .runtime/dev-gpu .runtime/interfaces-gpu --target gpu --interfaces --cpu-reference .runtime/interfaces-cpu
 ```
 
-A successful suite writes `results.json` in its output directory with the revision, source tree, binary and input hashes, case metrics and device evidence. Each case directory contains its model inputs, logs and NetCDF outputs. Use `--device` with an NVIDIA index or UUID on multi-GPU hosts. The runner rejects mismatched CPU inputs or source and exits nonzero on failure.
+Keep the complete build directories and the same exported `SDK`, `GPU_TARGET` and optional `TOOLS` settings. The interface suite links the C caller against each build's static SFINCS and NetCDF-Fortran libraries. Each BMI case runs in its own process. The forcing and wave cases use the standalone executable.
+
+A successful suite writes `results.json` in its output directory with the revision, source tree, binary and input hashes, case metrics and device evidence. Each case directory contains its model inputs, logs and NetCDF outputs. Use `--device` with an NVIDIA index or UUID on multi-GPU hosts. The runner rejects mismatched CPU inputs or source and exits nonzero on failure. Keep the raw files private because they include local paths and device identifiers.
 
 ### Culvert fixture provenance and acceptance
 

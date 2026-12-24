@@ -24,6 +24,7 @@ CASES = {"steady": (0, 3600, 300, 3600), "dry": (840, 960, 60, 60),
 VOLUMES = {"subgrid_volume": 2e-5, "zvolmax": 2e-5, "cuminf": 1e-8}
 MAP = {"zs": 1e-6, "zsmax": 1e-6, "u": 5e-6, "v": 5e-6, "vmax": 5e-6, "sigma": 1e-6}
 HISTORY = {"point_zs": 1e-6, "point_qinf": 1e-5, "crosssection_discharge": 5e-6}
+INTERFACES = ("ascii", "local", "epoch", "waves", "bed_regular", "bed_subgrid")
 
 
 def require(condition, message):
@@ -83,14 +84,16 @@ def execute(exe, dest, gpu):
             f"Incomplete run in {dest}")
     if not gpu:
         require("Using 1 of " in log, "Expected one OpenMP thread")
-    launches = structure_launches = 0
+    launches = structure_launches = wave_launches = 0
     with console.open("rb") as stream:
         for line in stream:
             if b"launch CUDA kernel" in line:
                 launches += 1
                 structure_launches += b"sfincs_src_structures" in line
+                wave_launches += b"sfincs_wave_statistics" in line
     require(not gpu or (hits and launches), f"Missing live GPU PID or kernel evidence in {dest}")
-    return dict(wall_s=elapsed, pid=process.pid, gpu_samples=hits, kernels=launches, structure_kernels=structure_launches)
+    return dict(wall_s=elapsed, pid=process.pid, gpu_samples=hits, kernels=launches,
+                structure_kernels=structure_launches, wave_kernels=wave_launches)
 
 
 def compare(dataset, fields, reference, skip=()):
@@ -295,20 +298,182 @@ def inspect_structure(case, dest, manifest, cpu_reference):
     return result
 
 
+def build_bmi(build, output, gpu):
+    """Link a C caller with the static libraries produced by build.sh."""
+    sdk = Path(os.environ["SDK"]) / "compilers/bin"
+    src = build / "source"
+    obj = output / "bmi.o"
+    exe = (output / "bmi").resolve()
+    target = os.environ.get("GPU_TARGET", "cc86,cuda13.4")
+    flags = ["-acc", f"-gpu={target}"] if gpu else ["-mp"]
+    libs = ["-L" + str(Path(os.environ["TOOLS"]) / "lib")] if os.environ.get("TOOLS") else []
+    subprocess.run([sdk / "nvc", "-c", Path(__file__).with_name("bmi.c"), "-o", obj], check=True)
+    subprocess.run([sdk / "nvfortran", "-Mnomain", *flags, obj, src / "src/.libs/libsfincs.a",
+                    src / "third_party_open/netcdf/netcdf-fortran-4.6.1/fortran/.libs/libnetcdff.a",
+                    *libs, "-lnetcdf", "-lm", "-o", exe], check=True)
+    links = subprocess.check_output(["ldd", exe], text=True)
+    (output / "bmi-linked.txt").write_text(links)
+    require("not found" not in links and ("libaccdevice.so" in links) == gpu and
+            (gpu or "libnvomp.so" in links), "BMI linkage")
+    return exe
+
+
+def prepare_interface(case, dest):
+    dest.mkdir()
+    bed = case.startswith("bed_")
+    settings = dict(tref="20260101 000000", tstart="20260101 000000",
+                    tstop="20260101 000008" if bed else "20260101 000200",
+                    outputformat="net", dtmapout=0.25, dthisout=0.25, dtmax=0.5, alpha=0.5,
+                    zsini=1, coriolis=0, huthresh=0.01, obsfile="sfincs.obs")
+    if case == "bed_subgrid":
+        for name in ("sfincs.nc", "sfincs_subgrid.nc"):
+            shutil.copyfile(STRUCTURES / "common" / name, dest / name)
+        settings.update(qtrfile="sfincs.nc", sbgfile="sfincs_subgrid.nc", storezvolume=1)
+        (dest / "sfincs.obs").write_text('-249988 250004 "pool"\n')
+    else:
+        settings.update(inputformat="asc", nmax=8, mmax=12, dx=10, dy=10,
+                        depfile="grid.dep", mskfile="grid.msk")
+        z = np.zeros((8, 12))
+        z[0, 0] = 3  # Permanently dry observation.
+        np.savetxt(dest / "grid.msk", np.ones_like(z), fmt="%d")
+        np.savetxt(dest / "grid.dep", z, fmt="%d")
+        (dest / "sfincs.obs").write_text('55 35 "pool"\n5 5 "dry"\n')
+    if bed:
+        settings.update(store_dynamic_bed_level=1, movingbed_filter=0)
+    else:
+        seconds = np.arange(0, 121, 10)
+        flow = (seconds // 10 % 2) * 2
+        settings.update(store_river_discharge=1)
+        if case in ("local", "epoch"):
+            settings.update(netsrcdisfile="q.nc")
+            origin = "1970-01-01" if case == "epoch" else "2026-01-01"
+            with nc.Dataset(dest / "q.nc", "w", format="NETCDF3_CLASSIC") as data:
+                data.createDimension("time", len(seconds))
+                data.createDimension("stations", 1)
+                time_axis = data.createVariable("time", "f8", ("time",))
+                time_axis.units = f"minutes since {origin} 00:00:00"
+                offset = (np.datetime64("2026-01-01") - np.datetime64(origin)) / np.timedelta64(1, "s")
+                time_axis[:] = (seconds + offset) / 60
+                data.createVariable("x", "f8", ("stations",))[:] = 55
+                data.createVariable("y", "f8", ("stations",))[:] = 35
+                data.createVariable("discharge", "f4", ("time", "stations"))[:, 0] = flow
+        else:
+            settings.update(srcfile="q.src", disfile="q.dis")
+            (dest / "q.src").write_text("55 35\n")
+            np.savetxt(dest / "q.dis", np.column_stack((seconds, flow)), fmt="%d")
+        if case == "waves":
+            settings.update(storehm0zs=1, hm0zs_filter_time=5)
+    (dest / "sfincs.inp").write_text("".join(f"{k} = {v}\n" for k, v in settings.items()))
+    return {p.name: digest(p) for p in dest.iterdir()}
+
+
+def inspect_bed(maps, history, subgrid):
+    # A uniform, unfiltered lift after the 2 s output must leave the depth unchanged.
+    bed = maps["zb"][:]
+    zs = maps["zs"][:]
+    require(maps["zb"].dimensions == maps["zs"].dimensions and not bed.mask.any(),
+            "Expected a time-dependent bed at every cell")
+    lift = np.where(maps["time"][:] > 2, 0.125, 0)
+    np.testing.assert_allclose(bed, bed[0] + lift.reshape((-1,) + (1,) * (bed.ndim - 1)),
+                               atol=1e-6, rtol=0)
+    np.testing.assert_allclose(history["point_zs"][:, 0], 1 + lift, atol=1e-6, rtol=0)
+    np.testing.assert_array_equal(zs.count(axis=tuple(range(1, zs.ndim))), 160 if subgrid else 95)
+    np.testing.assert_allclose((zs - bed).compressed(), 1, atol=1e-6, rtol=0)
+    if subgrid:
+        volumes = maps["subgrid_volume"][:]
+        require(not volumes.mask.any(), "Missing subgrid volumes")
+        storage = volumes.astype(float).sum(axis=1)
+    else:
+        storage = 100 * (zs - bed).astype(float).sum(axis=(1, 2))
+    drift = float(np.max(np.abs(storage - storage[0])))
+    require(storage[0] > 0 and drift <= 1e-6 * storage[0], "Bed update changed storage")
+    return dict(storage_drift_m3=drift)
+
+
+def inspect_waves(maps, history):
+    wave = maps["hm0_zs"][:]
+    points = history["point_hm0_zs"][:]
+    # One dry corner, with the other 95 cells wet throughout. Spin-up is 2 x 5 s.
+    mask = np.zeros(wave.shape, dtype=bool)
+    mask[:40] = True
+    mask[:, 0, 0] = True
+    np.testing.assert_array_equal(np.ma.getmaskarray(wave), mask)
+    np.testing.assert_array_equal(np.ma.getmaskarray(points), mask[:, [3, 0], [5, 0]])
+    np.testing.assert_array_equal(points[40:, 0], wave[40:, 3, 5])
+    # Reconstruct the double exponential filter from the stage at every step.
+    levels = maps["zs"][:].astype(float)
+    np.testing.assert_array_equal(np.ma.getmaskarray(levels), np.broadcast_to(mask[-1], mask.shape))
+    wet = levels.data[:, ~mask[-1]]
+    m1 = wet[0].copy()
+    m2 = wet[0].copy()
+    variance = np.zeros_like(m1)
+    expected = np.zeros_like(wet)
+    weight = 0.25 / 5
+    for i, z in enumerate(wet[1:], 1):
+        m1 += weight * (z - m1)
+        m2 += weight * (m1 - m2)
+        variance += weight * ((z - 2 * m1 + m2)**2 - variance)
+        expected[i] = 4 * np.sqrt(variance)
+    error = float(np.max(np.abs(wave.data[40:, ~mask[-1]] - expected[40:])))
+    require(expected[40:].max() > 0.001 and error <= 1e-6, f"Hm0 error {error} m")
+    return dict(hm0_error_m=error)
+
+
+def inspect_interface(case, dest, cpu_reference):
+    bed = case.startswith("bed_")
+    with nc.Dataset(dest / "sfincs_map.nc") as m, nc.Dataset(dest / "sfincs_his.nc") as h:
+        for data in (m, h):
+            np.testing.assert_array_equal(data["time"][:], np.arange(33 if bed else 481) / 4)
+            np.testing.assert_array_equal(data["status"][:], 0)
+        require(not h["point_zs"][:, 0].mask.any(), "Missing wet station")
+        if case != "waves":
+            require("hm0_zs" not in m.variables and "point_hm0_zs" not in h.variables,
+                    "Unexpected wave output")
+        map_fields = {"zs": 1e-6, "zb": 1e-6}
+        his_fields = {"point_zs": 1e-6}
+        if bed:
+            result = inspect_bed(m, h, case == "bed_subgrid")
+            if case == "bed_subgrid":
+                map_fields["subgrid_volume"] = 2e-5
+        else:
+            require("time" not in m["zb"].dimensions, "Expected static bed")
+            his_fields["river_discharge"] = 1e-6
+            flow = h["river_discharge"][:, 0]
+            expected = 2 - np.abs((h["time"][:] % 20) / 5 - 2)
+            require(not flow.mask.any(), "Missing discharge")
+            np.testing.assert_allclose(flow, expected, rtol=0, atol=1e-6)
+            result = {}
+            if case != "ascii":
+                with nc.Dataset(dest.parent / "ascii" / "sfincs_his.nc") as ref:
+                    result["ascii_errors"] = compare(h, his_fields, ref)
+            if case == "waves":
+                result.update(inspect_waves(m, h))
+                map_fields["hm0_zs"] = his_fields["point_hm0_zs"] = 1e-6
+        for data, fields in ((m, map_fields), (h, his_fields)):
+            if cpu_reference:
+                with nc.Dataset(cpu_reference / case / Path(data.filepath()).name) as ref:
+                    result.setdefault("max_errors", {}).update(compare(data, fields, ref))
+            else:
+                compare(data, fields, None)
+        return result
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("build", type=Path)
     p.add_argument("output", type=Path)
     p.add_argument("--target", choices=("cpu", "gpu"), required=True)
-    p.add_argument("--structures", action="store_true", help="Run three historical connection fixtures")
+    suite = p.add_mutually_exclusive_group()
+    suite.add_argument("--structures", action="store_true", help="Run three historical connection fixtures")
+    suite.add_argument("--interfaces", action="store_true", help="Test NetCDF times, Hm0 and BMI bed updates")
     p.add_argument("--expect", choices=("fixed", "upstream", "dry-only", "stale"), default="fixed")
     p.add_argument("--cpu-reference", type=Path, help="Matching CPU run directory for GPU checks")
     p.add_argument("--baseline", type=Path, help="Unmodified same-target run for steady controls")
     p.add_argument("--device", default="0", help="NVIDIA index or UUID")
     args = p.parse_args()
     gpu = args.target == "gpu"
-    require(not args.structures or (args.expect == "fixed" and not args.baseline),
-            "--structures uses the fixed-source checks and its own archived references")
+    require(not (args.structures or args.interfaces) or (args.expect == "fixed" and not args.baseline),
+            "--expect and --baseline apply only to the infiltration suite")
     require(gpu == bool(args.cpu_reference), "Supply --cpu-reference only and always for GPU runs")
     require(args.expect != "stale" or gpu, "Stale-output control needs the Hautacam GPU build")
     exe = (args.build / "sfincs").resolve(strict=True)
@@ -340,14 +505,30 @@ def main():
     if args.structures:
         manifests = json.loads((STRUCTURES / "manifest.json").read_text())
         cases = ("ST02", "ST03", "ST04")
+    if args.interfaces:
+        cases = INTERFACES
+        bmi = build_bmi(args.build, args.output, gpu)
+        info["bmi_sha256"] = digest(bmi)
     for case in cases:
         dest = args.output / case
-        hashes = prepare_structure(case, dest, manifests[case]) if args.structures else prepare(case, dest)
+        solver = exe
+        if args.interfaces:
+            hashes = prepare_interface(case, dest)
+            if case.startswith("bed_"):
+                solver = bmi
+        elif args.structures:
+            hashes = prepare_structure(case, dest, manifests[case])
+        else:
+            hashes = prepare(case, dest)
         if gpu:
             require(hashes == cpu["cases"][case]["inputs"], "CPU inputs differ")
-        result = execute(exe, dest, device)
+        result = execute(solver, dest, device)
         result["inputs"] = hashes
-        if args.structures:
+        if args.interfaces:
+            if gpu:
+                require(bool(result["wave_kernels"]) == (case == "waves"), "Unexpected wave kernel activity")
+            result.update(inspect_interface(case, dest, args.cpu_reference))
+        elif args.structures:
             require(not gpu or result["structure_kernels"] > 0, f"{case}: no structure kernel launches")
             result.update(inspect_structure(case, dest, manifests[case], args.cpu_reference))
         else:

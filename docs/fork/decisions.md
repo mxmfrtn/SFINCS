@@ -2,7 +2,7 @@
 
 ## M01 · Track upstream main separately
 
-Base development on upstream `264e7f7`. Use the Hautacam release as a historical control. Keep upstream source layout, interfaces, licensing and version strings. Build from an explicit Git revision so a checked-out experiment cannot contaminate its reference.
+The initial base was `264e7f7`. The current base is `20eb822`. Keep the Hautacam release as a historical control. Preserve upstream source layout, interfaces, licensing and version strings. Build from an explicit Git revision so a checked-out experiment cannot contaminate its reference.
 
 ## D02 · Retain the upstream GPU synchronization
 

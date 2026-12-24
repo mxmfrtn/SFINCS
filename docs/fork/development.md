@@ -1,6 +1,13 @@
 # Development and upstream synchronization
 
-The initial upstream reference is [264e7f7](https://github.com/Deltares/SFINCS/commit/264e7f7aa07d9af5d67023aede78d467bb6e31e2), 29 commits beyond [v2.5.0 Hautacam](https://github.com/Deltares/SFINCS/releases/tag/v2.5.0_Hautacam_release) (`9491715c`). The development branch retains upstream version strings. Identify an executable by revision, source tree and SHA-256.
+The current upstream reference is [20eb822](https://github.com/Deltares/SFINCS/commit/20eb82220dbfaac44cbb1c112940d0a6f35fd953), five commits beyond the initial base `264e7f7` and 34 beyond [v2.5.0 Hautacam](https://github.com/Deltares/SFINCS/releases/tag/v2.5.0_Hautacam_release) (`9491715c`). The development branch retains upstream version strings. Identify an executable by revision, source tree and SHA-256.
+
+## Migrating from the initial base
+
+- **NetCDF forcing.** Keep FEWS time coordinates in minutes since a UTC reference time. Use double precision when storing fractional minutes or large offsets. The updated readers preserve precision during conversion to model-relative seconds. They cannot recover precision already lost in a file. The spiderweb time conversion is separate.
+- **BMI variable queries.** Check the return code and rank before asking for a shape. An unknown name returns an error and rank zero. A known but unallocated array has shape zero and a pointer request returns null with error code −1. Grid indices `z_index_z_n` and `z_index_z_m` now support rank, type, shape and pointer queries.
+- **BMI bed changes.** The exported function `update_zbuv` was removed. After initialization, call `set_logical("dzbext", 1)` before requesting the `dzbext` pointer. Write the bed increment in metres for each cell, call `update_bed_level()`, then advance the model. SFINCS adjusts the water surface. With `store_dynamic_bed_level = 1`, map variable `zb` has a time dimension on all grids and holds the cell minimum in subgrid mode. See [bed level change](../input.rst).
+- **Wave output.** Set `storehm0zs = 1` for `hm0_zs` in maps and `point_hm0_zs` at stations. Both use the ordinary output clocks. These estimates use simulated water-level variance and are separate from SnapWave's incoming wave heights. The option defaults to off.
 
 ## Standalone Linux build
 
@@ -31,7 +38,7 @@ export TOOLS="$PWD/.runtime/tools"
 "$TOOLS/bin/nc-config" --version
 ```
 
-**Distribution packages.** To use the distribution’s versions instead, leave `TOOLS` unset and install the development packages below. A clean Ubuntu 24.04 container built both targets with distribution NetCDF-C 4.9.2 and Autoconf 2.71, then passed all eight CPU tests. The GPU device tests used the locked prefix on the host. For either route, each solver build records the resolved libraries in `linked.txt`.
+**Distribution packages.** To use the distribution’s versions instead, leave `TOOLS` unset and install the development packages below. On the earlier source at `72fdcd8`, a clean Ubuntu 24.04 container built both targets with distribution NetCDF-C 4.9.2 and Autoconf 2.71, then passed the original eight CPU tests. The current validation uses the locked prefix on the host. For either route, each solver build records the resolved libraries in `linked.txt`.
 
 ```sh
 unset TOOLS

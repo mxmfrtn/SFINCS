@@ -1,8 +1,8 @@
 # mxmfrtn/SFINCS documentation
 
-The `dev` branch adds a standalone Linux build of a selected SFINCS revision for NVIDIA GPUs and a regression runner that checks device execution against CPU output. It also corrects two Green–Ampt losses in Deltares baseline `264e7f7`: continuing infiltration after rain stops and uptake by impermeable cells on the first wet step.
+The `dev` branch adds a standalone Linux build of a selected SFINCS revision for NVIDIA GPUs and a regression runner that checks device execution against CPU output. It also corrects two Green–Ampt losses in Deltares baseline `20eb822` — continuing infiltration after rain stops and uptake by impermeable cells on the first wet step.
 
-All eight cases passed on CPU and GPU with the solver source at `72fdcd8`. Build the executable, register it with MRRpy if needed, or run the three synthetic hydraulic connections alongside the five infiltration and output cases using the guides below.
+All 14 cases passed on CPU and GPU with solver source tree `aa65a8c`. The six interface cases cover NetCDF timing, wave statistics and bed changes through the Basic Model Interface (BMI). Coupled models should check the [BMI migration notes](development.md) before upgrading.
 
 The original [SFINCS manual](https://sfincs.readthedocs.io/en/latest/) describes model inputs, physical processes and outputs.
 
@@ -10,7 +10,7 @@ The original [SFINCS manual](https://sfincs.readthedocs.io/en/latest/) describes
 |---|---|
 | Build a local executable or synchronize with Deltares | [Development](development.md) |
 | Configure OpenACC and verify execution on NVIDIA hardware | [GPU use](gpu.md) |
-| Compare the Hautacam culvert results and reproduce the fork’s infiltration tests | [Validation](validation.md) |
+| Reproduce the CPU and GPU cases and compare results with earlier builds | [Validation](validation.md) |
 | Check where the evidence is incomplete | [Known limitations](known-limitations.md) |
 | Understand the baseline and numerical choices | [Decisions](decisions.md) |
 | Cite the software and check licence terms | [Acknowledgements](acknowledgements.md) |

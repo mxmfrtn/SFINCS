@@ -221,11 +221,13 @@ contains
       call get_keyword(500, 'nonh_tstop',                      nonh_tstop,                      -999.0)            ! non-hydrostatic stop time (s rel. tref); -999 = t1+999
       call get_keyword(500, 'nonh_tol',                        nonh_tol,                        0.01)              ! non-hydrostatic CG relative tolerance (scaled residual norm)
       call get_keyword(500, 'nonh_itermax',                    nonh_itermax,                    100)               ! non-hydrostatic CG max iterations
+      call get_keyword(500, 'nonh_movingbed',                  nonh_movingbed,                  .false.)           ! add d(zb)/dt of the moving bed (dzbext) to the bottom kinematic condition
       call get_keyword(500, 'nonh_filter',                     nonh_filter,                     0.5)               ! spatial 2dx filter weight on pnh; 0 = off
       call get_keyword(500, 'nonh_brfr',                       nonh_brfr,                       0.5)               ! Froude breaking criterion |U|/sqrt(gD); 0 = no breaking
       call get_keyword(500, 'nonh_treform',                    nonh_treform,                    1.0)               ! breaking reformation time scale (s); 0 = instant recovery
       call get_keyword(500, 'nonh_pade_beta',                  nonh_pade_beta,                  0.04)              ! coefficient beta of the Pade-type dispersion correction
       call get_keyword(500, 'h73table',                        h73table,                        .false.)           ! deprecated (look-up table for h^(7/3) removed), see cbrt
+      call get_keyword(500, 'movingbed_filter',                movingbed_filter,                0.8)               ! depth filter of the moving bed: Gaussian std = factor x depth; 0 = raw
       call get_keyword(500, 'rugdepth',                        runup_gauge_depth,               0.05)              ! runup gauge trigger depth (m)
       call get_keyword(500, 'wave_enhanced_roughness',         wave_enhanced_roughness,         .false.)           ! augment bed roughness with wave orbital velocity
       call get_keyword(500, 'use_bcafile',                     use_bcafile,                     .true.)            ! use tidal components from bca file
@@ -311,6 +313,8 @@ contains
       call get_keyword(500, 'storevel',                        store_velocity,                  .false.)           ! store velocity on dtout interval
       call get_keyword(500, 'storecumprcp',                    store_cumulative_precipitation,  .false.)           ! store cumulative precipitation + infiltration on dtmaxout interval
       call get_keyword(500, 'storetwet',                       store_twet,                      .false.)           ! store per-cell wet duration
+      call get_keyword(500, 'storehm0zs',                      store_hm0_zs,                    .false.)           ! store Hm0 = 4*sqrt(running variance of zs) on dtmapout and dthisout interval (netCDF output only)
+      call get_keyword(500, 'hm0zs_filter_time',               hm0zs_filter_time,               1800.0)            ! filter time scale of the water-level variance for storehm0zs (s), > 0
       call get_keyword(500, 'storetzsmax',                     store_t_zsmax,                   .false.)           ! store time stamp of zsmax occurrence
       call get_keyword(500, 'storehsubgrid',                   store_hsubgrid,                  .false.)           ! store hmax in subgrid mode (zsmax - subgrid_z_zmin)
       call get_keyword(500, 'storehmean',                      store_hmean,                     .false.)           ! store hmax as subgrid-mean depth instead of max (requires storehsubgrid)
@@ -734,6 +738,7 @@ contains
          snapwave               = .false.
          infiltration           = .false.
          store_velocity         = .false.
+         store_hm0_zs           = .false.
          store_maximum_velocity = .false.
          store_zvolume_max      = .false.
          !

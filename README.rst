@@ -52,7 +52,7 @@ Deltares’ existing structure code. Both barrels ran full under outlet control.
 The `validation record <docs/fork/validation.md>`__ gives the discharge
 comparisons with the official CPU reference.
 
-**Changes to infiltration.** Relative to Deltares baseline ``264e7f7``, the
+**Changes to infiltration.** Relative to Deltares baseline ``20eb822``, the
 fork corrects two cases in the Green–Ampt calculation:
 
 - When rainfall stops, infiltration drops to zero while soil recovery continues.
@@ -65,8 +65,14 @@ The baseline also includes `Deltares commit 74b1333 <https://github.com/Deltares
 which copies current and maximum cell volumes and cumulative infiltration from
 the GPU before the corresponding output is written.
 
-**Current validation.** The solver source at ``72fdcd8`` passed five infiltration and
-output tests and all three connection cases on CPU and GPU. The GPU runs
+**Upstream compatibility.** NetCDF forcing times in minutes now retain
+fractional minutes during conversion. BMI callers that change the bed must
+migrate from ``update_zbuv`` to ``update_bed_level``. See the
+`interface changes <docs/fork/development.md>`__ before updating a coupled model.
+
+**Current validation.** Solver source tree ``aa65a8c`` passed 14 cases on CPU and
+GPU covering infiltration, outputs, connections, NetCDF forcing times,
+wave heights and BMI bed updates. The GPU runs
 recorded kernel launches and the solver PID on the selected device. The
 `validation record <docs/fork/validation.md>`__ includes the discharge and
 water-balance comparisons. See the `fork guides <docs/fork/index.md>`__ and
